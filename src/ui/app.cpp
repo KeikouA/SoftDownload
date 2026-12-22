@@ -437,13 +437,13 @@ void App::dropdown(int id){
 }
 void App::tray(DWORD action,Str message){
     if(testing)return;
-    Str tip=L"轻流 1.0.0 · "+(probing?L"检测中":status);
+    Str tip=L"SoftDownload（轻流）1.0.0 · "+(probing?L"检测中":status);
     if(running())tip+=L"\n"+number(speed)+L" Mbps · "+sizeText(total)+L" · "+applied.remaining(elapsed);
     icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;
     wcsncpy_s(icon.szTip,tip.c_str(),_TRUNCATE);
     if(!message.empty()){
         icon.uFlags|=NIF_INFO;icon.dwInfoFlags=bad?NIIF_WARNING:NIIF_INFO;
-        wcscpy_s(icon.szInfoTitle,L"轻流 · 下载控制台");
+        wcscpy_s(icon.szInfoTitle,L"SoftDownload（轻流）");
         wcsncpy_s(icon.szInfo,message.c_str(),_TRUNCATE);
     }
     if(!Shell_NotifyIconW(action,&icon) && action==NIM_MODIFY && hidden)Shell_NotifyIconW(NIM_ADD,&icon);
@@ -459,7 +459,7 @@ void App::restore(){
 }
 void App::menu(){
     HMENU m=CreatePopupMenu(),r=CreatePopupMenu();
-    AppendMenuW(m,MF_STRING,Restore,L"显示轻流");
+    AppendMenuW(m,MF_STRING,Restore,L"显示 SoftDownload");
     AppendMenuW(m,MF_SEPARATOR,0,nullptr);
     AppendMenuW(m,(running()?!stopping:canGo())?MF_STRING:MF_GRAYED,running()?Stop:Go,running()?L"停止下载":L"开始下载");
     Config cfg;config(cfg);
@@ -540,7 +540,7 @@ bool App::init(HINSTANCE inst,bool autoLoad,bool test){
     cls.hIcon=LoadIconW(inst,MAKEINTRESOURCEW(101));
     cls.hIconSm=HICON(LoadImageW(inst,MAKEINTRESOURCEW(101),IMAGE_ICON,16,16,LR_SHARED));
     RegisterClassExW(&cls);
-    if(!CreateWindowExW(test?WS_EX_TOOLWINDOW:0,className,L"轻流  ·  下载控制台  1.0.0",
+    if(!CreateWindowExW(test?WS_EX_TOOLWINDOW:0,className,L"SoftDownload（轻流）1.0.0  ·  下载控制台",
         WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,400,400,
         nullptr,nullptr,inst,this))return false;
     for(int i=Rate;i<=Log;i++){

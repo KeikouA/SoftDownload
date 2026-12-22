@@ -1,4 +1,4 @@
-# 轻流 · SoftDownload 1.0.0
+# SoftDownload（轻流）1.0.0
 
 [![开源许可 MIT](https://img.shields.io/badge/License-MIT-007e70.svg)](LICENSE)
 
@@ -12,7 +12,7 @@
 
 ## 快速开始
 
-在 Windows 10 1703 或更高版本、Windows 11 的 x64 系统上解压，运行 **DownloadOnly.exe**。按用途选择入口。
+在 Windows 10 1703 或更高版本、Windows 11 的 x64 系统上解压，运行 **SoftDownload.exe**。按用途选择入口。
 
 | 用途 | 操作 |
 | --- | --- |
@@ -98,7 +98,7 @@
     python.exe -B tests\run.py
     .\scripts\package.ps1
 
-第一条生成 `release\DownloadOnly.exe`。第二条编译测试程序，第三条使用 Python 3 运行离屏窗口和本地回环测试。中间文件位于 `build/obj/`，测试程序和截图位于 `build/tests/`。最后一条在本地重新构建并打包。`release` 只存放 EXE 和便携 ZIP，校验值保存在 `build\SHA256SUMS.txt`。ZIP 内含中文说明、截图、项目许可证和第三方许可声明。
+第一条生成 `release\SoftDownload.exe`。第二条编译测试程序，第三条使用 Python 3 运行离屏窗口和本地回环测试。中间文件位于 `build/obj/`，测试程序和截图位于 `build/tests/`。最后一条在本地重新构建并打包。`release` 只存放 EXE 和便携 ZIP，校验值保存在 `build\SHA256SUMS.txt`。ZIP 内含中文说明、截图、项目许可证和第三方许可声明。
 
 ## 开源许可
 

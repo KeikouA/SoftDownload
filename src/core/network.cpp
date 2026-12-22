@@ -248,7 +248,7 @@ struct HandshakeFailed {Error error;};
 void receive(Job& job,Str url,Kind kind,bool direct,bool probe,std::string* metadata=nullptr) {
     const bool preset=kind==Kind::Speed||kind==Kind::Cdn;
     auto timeout=probe?5000:(metadata?10000:15000);
-    Internet session(WinHttpOpen(L"DownloadOnly/1.0.0",direct?WINHTTP_ACCESS_TYPE_NO_PROXY:WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    Internet session(WinHttpOpen(L"SoftDownload/1.0.0",direct?WINHTTP_ACCESS_TYPE_NO_PROXY:WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                  nullptr,nullptr,WINHTTP_FLAG_ASYNC));
     WinHttpSetTimeouts(session.h,timeout,timeout,timeout,timeout);
     DWORD tries=1;

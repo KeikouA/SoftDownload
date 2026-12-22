@@ -5,7 +5,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $target = Join-Path $root 'release'
 & (Join-Path $root 'build.cmd')
 if ($LASTEXITCODE) { throw 'Native build failed' }
-$exe = Join-Path $target 'DownloadOnly.exe'
+$exe = Join-Path $target 'SoftDownload.exe'
 $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
 if ($version -ne '1.0.0') { throw 'Unexpected application version' }
 $zip = Join-Path $target "SoftDownload-v$version-windows-x64.zip"

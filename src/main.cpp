@@ -14,7 +14,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,LPWSTR,int) {
     {
         App app;
         if(!app.init(inst)){
-            MessageBoxW(nullptr,L"无法初始化窗口或图形组件。",L"轻流 1.0.0",MB_ICONERROR);
+            MessageBoxW(nullptr,L"无法初始化窗口或图形组件。",L"SoftDownload（轻流）1.0.0",MB_ICONERROR);
             result=1;
         }else{
             MSG msg{};

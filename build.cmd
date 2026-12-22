@@ -6,7 +6,7 @@ if not defined LLVM_MINGW for /d %%d in ("build\llvm-mingw-*-ucrt-x86_64") do se
 if defined LLVM_MINGW set "PATH=%LLVM_MINGW%\bin;%PATH%"
 where clang++.exe >nul 2>nul || (echo Please set LLVM_MINGW to the LLVM-MinGW folder. & exit /b 1)
 set "obj=build\obj\app"
-set "target=release\DownloadOnly.exe"
+set "target=release\SoftDownload.exe"
 set "mode=-mwindows"
 set "define="
 set "entry=src\main.cpp"

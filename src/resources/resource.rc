@@ -11,11 +11,12 @@ BEGIN
  BEGIN
   BLOCK "080404B0"
   BEGIN
-   VALUE "FileDescription", L"\x8f7b\x6d41\x0020\x00b7\x0020\x4e0b\x8f7d\x63a7\x5236\x53f0\0"
+   VALUE "FileDescription", L"SoftDownload\xff08\x8f7b\x6d41\xff09\0"
    VALUE "ProductName", "SoftDownload\0"
    VALUE "FileVersion", "1.0.0.0\0"
    VALUE "ProductVersion", "1.0.0\0"
-   VALUE "OriginalFilename", "DownloadOnly.exe\0"
+   VALUE "InternalName", "SoftDownload\0"
+   VALUE "OriginalFilename", "SoftDownload.exe\0"
   END
  END
  BLOCK "VarFileInfo"
