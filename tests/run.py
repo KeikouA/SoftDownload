@@ -27,12 +27,14 @@ class Source(http.server.BaseHTTPRequestHandler):
                 self.send_header("Location", "/data")
                 self.end_headers()
                 return
-            self.send_response(429 if self.path == "/deny" else 200)
+            self.send_response({"/deny":429,"/missing":404,"/busy":503}.get(self.path,200))
+            if self.path == "/busy":
+                self.send_header("Retry-After","120")
             self.send_header("Content-Type","text/html" if self.path == "/html" else "application/octet-stream")
-            size = {"/short":1024,"/repeat":1048576}.get(self.path,104857600)
+            size = {"/short":1024,"/repeat":1048576,"/repeat2":1048576,"/repeat3":1048576}.get(self.path,104857600)
             self.send_header("Content-Length",str(size))
             self.end_headers()
-            if self.path in ("/short","/html","/deny"):
+            if self.path in ("/short","/html","/deny","/missing","/busy"):
                 self.wfile.write(bytes(1024))
                 return
             block = bytes(65536)
@@ -46,5 +48,7 @@ if __name__ == "__main__":
         threading.Thread(target=server.serve_forever,daemon=True).start()
         port=str(server.server_port)
         binary=r"build\native\VerifyNative.exe"
-        subprocess.run([binary,port,*sys.argv[1:]],check=True,timeout=80)
-        server.shutdown()
+        try:
+            subprocess.run([binary,port,*sys.argv[1:]],check=True,timeout=100)
+        finally:
+            server.shutdown()

@@ -37,6 +37,89 @@ void shot(App& a,const char* name){
     out.write((char*)&header,sizeof(header));out.write((char*)&h,sizeof(h));out.write((char*)bits,size);
     SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);ReleaseDC(a.win,win);
 }
+static void verifyLinks(App& a,const Str& base){
+    a.libraryPath=L"build\\native\\links-"+to_wstring(GetCurrentProcessId())+L".dat";
+    expect(GetFileAttributesW(a.libraryPath.c_str())==INVALID_FILE_ATTRIBUTES,"unique test file");
+    auto create=[&](Str name){
+        a.action(NewGroup);a.put(GroupName,name);a.action(AcceptGroup);
+        expect(!a.editing && a.playlist().name==name && a.playlist().remember,"create group");
+    };
+    a.put(Url,base+L"data?temporary=1");a.action(AddLink);
+    expect(GetFileAttributesW(a.libraryPath.c_str())==INVALID_FILE_ATTRIBUTES,"no implicit persistence");
+    a.action(Import);a.put(Url,base+L"html\r\nnot a url");a.action(AddLink);
+    expect(a.bad && a.playlist().links.size()==1,"atomic batch validation");
+    a.action(CancelGroup);a.put(Url,base+L"draft");
+    a.action(History);a.action(Custom);
+    Nodes pending;Plan p;expect(a.prepareLinks(pending,p) && pending.size()==1 &&
+        pending.front().url==base+L"data?temporary=1","draft not downloaded");
+    create(L"原神");
+    a.action(Import);a.put(Url,base+L"repeat\r\n"+base+L"repeat2\r\n"+base+L"repeat3\r\n"+base+L"repeat\r\n");
+    shot(a,"import");a.action(AddLink);
+    expect(a.playlist().links.size()==3 && a.get(Url).empty(),"batch and deduplicate");
+    a.action(Star);
+    a.select(PlayMode,1);pump(a,100);shot(a,"playlist");
+    SetFocus(a.win);a.focus=Row;
+    a.navigate(false);expect(a.focus==Star && GetFocus()==a.win,"keyboard reaches favorite star");
+    a.navigate(false);expect(a.focus==Remove && GetFocus()==a.win,"keyboard reaches remove action");
+    a.focus=0;
+    create(L"电影");
+    a.put(Url,base+L"data?token=SECRET\r\n"+base+L"missing");a.action(AddLink);
+    a.action(CheckLinks);waitIdle(a,4);
+    expect(a.playlist().links[0].ms>0 && a.playlist().links[1].ms<0,"check and mark");
+    a.action(StarLink);a.action(FilterLinks);expect(a.playlist().visible().size()==1,"filter favorites");
+    a.action(FilterLinks);a.select(LinkChoice,1);a.action(RemoveLink);
+    expect(a.playlist().links.size()==1 && a.playlist().links[0].favorite,"remove selected");
+    a.action(Remember);
+    auto saved=loadLibrary(a.libraryPath);
+    expect(saved.size()==3 && saved[0].links.empty() && saved[1].links.size()==3 &&
+        saved[1].mode==Rotation::Sequential && saved[1].name==L"原神" && saved[2].links[0].favorite &&
+        !saved[2].remember && saved[2].links[0].url==base+L"data?token=SECRET","group reload and favorites only");
+    expect(saved[2].links[0].label(0,true).find(L"SECRET")==Str::npos,"query masked");
+    a.action(RenameGroup);a.put(GroupName,L"原神");a.action(AcceptGroup);
+    expect(a.editing && a.bad,"duplicate group name");
+    a.put(GroupName,L"电影收藏");a.action(AcceptGroup);
+    expect(a.playlist().name==L"电影收藏" && a.playlist().links.size()==1,"rename retains entries");
+    a.action(DeleteGroup);a.action(CancelGroup);expect(a.library.size()==3,"cancel delete");
+    a.action(DeleteGroup);a.action(AcceptGroup);expect(loadLibrary(a.libraryPath).size()==2,"delete saved group");
+    a.select(GroupChoice,0);expect(a.get(Url)==base+L"draft","draft isolation");
+    a.select(GroupChoice,1);expect(a.get(Url).empty(),"no other group draft");
+    a.put(Rate,L"100");a.put(Cap,L"0.0032");a.action(Go);auto job=a.down.job;
+    expect(job && a.linkQueue.size()==3,"only selected group participates");
+    a.select(GroupChoice,0);expect(a.currentGroup==1,"cannot change group while active");
+    waitIdle(a,7);
+    expect(!a.bad && a.total==3200000 && a.switched==3 && a.playlist().selected==0,"sequential A B C A and global cap");
+    {
+        std::lock_guard lock(job->guard);
+        expect(job->bytes==3200000 && job->active==0,"counters across files");
+    }
+    a.select(PlayMode,2);a.put(Cap,L"0.0012");a.action(Go);waitIdle(a,4);
+    expect(a.total==1200000 && a.switched==1 && a.playlist().selected!=0,"random excludes current");
+    a.select(PlayMode,3);a.put(Seconds,L"0");a.action(Go);
+    expect(a.bad && !a.running(),"invalid timed interval");
+    a.put(Seconds,L"1");a.put(Rate,L"5");a.put(Cap,L"0.0015");a.action(Go);
+    pump(a,1650);a.timer();
+    expect(a.running() && a.switched>=1 && a.total>400000,"timed switch during response");
+    a.action(Hide);waitIdle(a,5);a.restore();
+    expect(!a.bad && a.total==1500000 && a.switched>=2 && a.elapsed>=2,"timed in tray");
+    expect(loadLibrary(a.libraryPath)[1].seconds==L"1","interval saved");
+    auto run=[&](Str path,Plan plan,double seconds=4){
+        Job j({100,seconds,150000});
+        Nodes ns={{{},L"A",base+path,0,Kind::Custom},{{},L"B",base+L"data",0,Kind::Custom}};
+        transfer(j,ns,false,plan);
+        if(path==L"deny" || path==L"busy"){
+            expect(j.failed && !j.switches && !j.bytes,"rate limit stops entire group");
+        }else{
+            expect(!j.failed && j.bytes==150000 && j.switches==1 && j.active==1,"skip bad or timed-out source");
+            if(path!=L"stall")expect(j.invalid[0],"mark bad link");
+        }
+    };
+    for(auto path:{L"html",L"missing",L"short",L"deny",L"busy"})run(path,{Rotation::Sequential});
+    run(L"stall",{Rotation::Timed,.45});
+    a.library={Playlist{}};a.showGroup(0);
+    a.put(Rate,L"5");a.put(Cap,L"1");a.put(Minutes,L"30");
+    DeleteFileW(a.libraryPath.c_str());
+    puts("PASS groups, batch, local encryption, favorites, all modes, time and traffic limits");
+}
 void run(Str port,Str mode){
     if(mode==L"metadata"){
         for(int n:{0,8,9}){
@@ -84,9 +167,18 @@ void run(Str port,Str mode){
     for(int i=1;i<=57;i++)data+=std::to_string(i)+",1,CN,江苏,南京,电信,http://s"+std::to_string(i)+".speed.example.org:8080/download\n";
     auto& l=a.list();l.raw=parseCatalog(data,groups[0]);l.stamp=localTime(false);
     expect(l.raw.size()==57,"csv");a.redraw();pump(a,200);
-    shot(a,"online");a.action(Custom);pump(a,100);shot(a,"custom");
-    if(mode==L"capture"){a.close();return;}
-    expect(a.hit(MAKELPARAM(a.px(800),a.px(680)))==Go,"start button position");
+    shot(a,"online");
+    expect(a.hit(MAKELPARAM(a.px(930),a.px(710)))==Go,"start button position");
+    a.action(Custom);pump(a,100);shot(a,"custom");
+    if(mode==L"capture"){
+        auto& g=a.playlist();g.name=L"原神";g.mode=Rotation::Sequential;g.remember=true;
+        for(int i=1;i<=7;i++)g.links.push_back({L"https://files.example.org/game-client.part0"+to_wstring(i)+L".zip",i==1||i==4});
+        a.customHint();shot(a,"groups");
+        a.action(NextPage);a.action(Row+1);expect(g.selected==5,"second page selects correct row");
+        a.action(PrevPage);a.action(Row);g.mode=Rotation::Timed;a.put(Seconds,L"120");a.layout();shot(a,"timed");
+        a.close();return;
+    }
+    expect(a.hit(MAKELPARAM(a.px(930),a.px(710)))==None,"empty group disables start");
     a.resize(144);pump(a,100);shot(a,"scaled");a.resize(96);pump(a,100);
     Config c;
     expect(!parseSettings(L"-1",L"0",L"1",c).empty() && parseSettings(L"0,1",L"0",L"0",c).empty(),"limits");
@@ -117,10 +209,11 @@ void run(Str port,Str mode){
     Job local({10,5,100000});
     transfer(local,{{{},L"local",base+L"data",0,Kind::Custom}},true);
     expect(!local.failed && local.bytes==100000 && local.adapter==L"本机","direct on loopback");
-    a.action(Go);expect(!a.running()&&a.bad,"invalid url");
+    verifyLinks(a,base);
+    a.action(Go);expect(!a.running()&&!a.canGo(),"empty playlist cannot run");
     a.action(Manual);expect(a.get(Cap)==L"0"&&a.get(Minutes)==L"0","manual");
     a.action(Manual);expect(a.get(Cap)==L"1"&&a.get(Minutes)==L"30","restore limits");
-    a.put(Url,base+L"data");a.action(Go);pump(a,1200);
+    a.action(Import);a.put(Url,base+L"data");a.action(AddLink);a.action(Go);pump(a,1200);
     expect(a.running() && a.total>350000 && a.total<1150000,"throughput");
     a.action(Fast+3);expect(a.down.job->settings().mbps==20,"quick change");
     a.action(Hide);expect(a.hidden&&!a.canvas.target,"tray");
@@ -173,16 +266,16 @@ void run(Str port,Str mode){
     expect(a.running()&&a.total==131072&&!a.retry.empty(),"early close");
     a.action(Go);waitIdle(a,22);
     expect(!a.bad&&a.retries==3&&a.switched==1&&l.index==0&&a.total==1500000,"failover");
-    a.action(Custom);a.put(Url,base+L"redirect");a.action(Go);waitIdle(a,3);
+    a.action(Custom);a.put(Url,base+L"redirect");a.action(AddLink);a.action(Go);waitIdle(a,3);
     expect(!a.bad && a.total==1500000,"redirect");
-    a.put(Url,base+L"repeat");a.action(Go);waitIdle(a,5);
+    a.put(Url,base+L"repeat");a.action(AddLink);a.action(Go);waitIdle(a,5);
     expect(!a.bad && a.total==1500000 && a.elapsed>=1 && !a.retries,"clean EOF repeats");
-    a.put(Url,base+L"html");a.action(Go);waitIdle(a,2);expect(a.bad&&a.total==0,"html");
-    a.put(Url,base+L"stall");a.put(Minutes,L"0.1");a.action(Go);waitIdle(a,8);
+    a.put(Url,base+L"html");a.action(AddLink);a.action(Go);waitIdle(a,2);expect(a.bad&&a.total==0,"html");
+    a.put(Url,base+L"stall");a.action(AddLink);a.put(Minutes,L"0.1");a.action(Go);waitIdle(a,8);
     expect(!a.bad&&a.elapsed>=6 && a.elapsed<7,"deadline");
-    a.put(Url,base+L"eof");a.action(Go);pump(a,330);a.action(Stop);waitIdle(a,2);
+    a.put(Url,base+L"eof");a.action(AddLink);a.action(Go);pump(a,330);a.action(Stop);waitIdle(a,2);
     expect(!a.bad && a.elapsed<2 && a.status==L"已停止","stop interrupts retry");
-    a.put(Url,base+L"stall");
+    a.put(Url,base+L"stall");a.action(AddLink);
     a.action(History);for(int i=0;i<100;i++)a.record(to_wstring(i));
     expect(SendMessageW(a.field(Log),LB_GETCOUNT,0,0)==80,"history");
     a.action(ResetLog);expect(!SendMessageW(a.field(Log),LB_GETCOUNT,0,0),"clear");

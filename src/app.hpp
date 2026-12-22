@@ -10,7 +10,10 @@ namespace flow {
 inline constexpr wchar_t className[]=L"SoftDownload.Win32.1";
 inline constexpr int rates[]={2,5,10,20,50,100};
 enum Id {None,Online,Custom,History,Direct,Fallback,Provider,Category,Server,Refresh,Probe,Link,
-         Paste,Clear,Manual,ResetLog,Hide,Go,Stop,Restore,Quit,Favorite,LocalSwitch,Compat,Fast=30,Rate=40,Minutes,Cap,Url,Log};
+         Paste,Clear,Manual,ResetLog,Hide,Go,Stop,Restore,Quit,Favorite,LocalSwitch,Compat,
+         AddLink,RemoveLink,StarLink,FilterLinks,Remember,CheckLinks,LinkChoice,PlayMode,GroupChoice,
+         NewGroup,RenameGroup,DeleteGroup,AcceptGroup,CancelGroup,Import,PrevPage,NextPage,
+         Fast=50,Rate=60,Minutes,Cap,Url,Seconds,GroupName,Log,Row=100,Star=110,Remove=120};
 struct Hit {int id,x,y,w,h;bool enabled;};
 struct Canvas {
     ID2D1Factory* factory{};
@@ -25,6 +28,7 @@ struct Canvas {
     void rect(float x,float y,float w,float h,float radius,int fill,int border=-1);
     void line(float x,float y,float a,float b,int color,float thickness=1);
     void text(Str s,float x,float y,float w,float h,int size,int color,int weight=0,int align=0,bool under=false);
+    void star(float,float,bool);
     void chart(const std::deque<std::pair<double,double>>&,double,double);
 };
 struct Task {
@@ -51,10 +55,11 @@ struct List {
     Nodes pending;
     Task fetch;
 };
-struct Slot {Node node;Task work;};
+struct Slot {Node node;Task work;size_t link=0;};
+inline constexpr const wchar_t* playModes[]={L"固定下载",L"顺序循环",L"随机轮换",L"定时轮换"};
 struct App {
     HINSTANCE instance{};
-    HWND win{},inputs[5]{},popup{};
+    HWND win{},inputs[Log-Rate+1]{},popup{};
     HFONT font{},small{};
     float scale=1;
     Canvas canvas;
@@ -63,7 +68,24 @@ struct App {
     bool hidden=false,exiting=false,testing=false,online=true,tracking=false,dirty=true;
     bool direct=false,fallback=false,stopping=false,probing=false,cancelling=false,bad=false;
     bool compat=false;
-    Str storePath;
+    Str storePath,libraryPath,libraryError;
+    Library library{Playlist{}};
+    size_t currentGroup=0,page=0;
+    static constexpr size_t perPage=4;
+    void revealSelection();
+    int editing=0;
+    std::vector<size_t> linkQueue;
+    std::vector<int> checkTimes;
+    Playlist& playlist(){return library[currentGroup];}
+    bool saveLibraryChange(Library next,bool persist);
+    void showGroup(size_t index);
+    void editGroup(int id);
+    bool addLinks();
+    void linkAction(int);
+    void checkLinkTick();
+    bool prepareLinks(Nodes&,Plan&);
+    void customHint();
+
     int mode=Online,tab=Online,group=classicGroup,last[3]{0,8,classicGroup},hover=0,press=0,focus=0,drop=0;
     int switched=0,retries=0,interval=0;
     size_t launched=0,completed=0,initial=0;
@@ -81,11 +103,16 @@ struct App {
     Task down;
     bool running()const{return bool(down.job);}
     bool busy()const{return running()||probing;}
-    bool canGo(){return !probing && !stopping && (running() || mode==Custom || (!list().fetch.job && !list().nodes().empty()));}
+    bool canGo(){return !editing && !probing && !stopping && (running() || (mode==Custom?!playlist().links.empty():!list().fetch.job && !list().nodes().empty()));}
     HWND field(int id){return inputs[id-Rate];}
     int px(int n)const{return int(std::lround(n*scale));}
     Str get(int id);
-    void put(int id,const Str& s){SetWindowTextW(field(id),s.c_str());}
+    void put(int id,const Str& s){
+        SetWindowTextW(field(id),s.c_str());
+        // Multiline EDIT does not emit EN_CHANGE for WM_SETTEXT.
+        if(id==Url)playlist().draft=get(id);
+        if(id==Seconds)playlist().seconds=get(id);
+    }
     Str config(Config& c){return parseSettings(get(Rate),get(Minutes),get(Cap),c);}
     void paint(HDC dc,bool overviewOnly=false);
     void redraw(){dirty=true;if(!hidden && win)InvalidateRect(win,nullptr,FALSE);}

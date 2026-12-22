@@ -10,7 +10,7 @@ $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
 if ($version -ne '1.0.0') { throw 'Unexpected application version' }
 $zip = Join-Path $target "SoftDownload-v$version-windows-x64.zip"
 $items = @($exe)
-foreach ($name in 'README.md','README.en.md','third-party.txt','docs') {
+foreach ($name in 'README.md','third-party.txt','docs') {
     $items += Join-Path $root $name
 }
 Compress-Archive -LiteralPath $items -DestinationPath $zip -Force

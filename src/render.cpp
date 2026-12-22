@@ -2,8 +2,8 @@
 using namespace D2D1;
 namespace flow {
 namespace {
-constexpr int ink=0x152e50,muted=0x526e90,teal=0x007e73,light=0xdef4ef,ice=0xeff4f8,
-              edge=0xcbd9eb,white=0xffffff,aqua=0x60e6d2,red=0xb73442;
+constexpr int ink=0x192f46,muted=0x64798d,teal=0x007e70,light=0xe5f6f1,ice=0xf1f5f8,
+              edge=0xd7e1ea,white=0xffffff,aqua=0x60e6d2,red=0xb73442;
 template<class T>void release(T*& p){if(p)p->Release();p=nullptr;}
 }
 bool Canvas::init(){
@@ -66,22 +66,39 @@ void Canvas::text(Str s,float x,float y,float w,float h,int size,int color,int w
         }
     }else target->DrawText(s.c_str(),UINT32(s.size()),f,RectF(x,y,x+w,y+h),brush,D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
-void Canvas::chart(const std::deque<std::pair<double,double>>& values,double elapsed,double rate){
-    for(float y:{159.5f,177.5f,194.5f})line(50,y,862,y,0x284859);
-    if(values.empty()){line(50,193,862,193,aqua,2);return;}
-    double peak=rate;
-    for(auto p:values)peak=std::max(peak,p.second);
-    float y=float(193-32*rate/peak);
-    for(int i=50;i<856;i+=9)line(i,y,i+5,y,0x679ca9);
+void Canvas::star(float x,float y,bool filled){
     ID2D1PathGeometry* path{};ID2D1GeometrySink* sink{};
     if(FAILED(factory->CreatePathGeometry(&path)))return;
     if(SUCCEEDED(path->Open(&sink))){
-        auto pos=[&](auto p){return Point2F(float(50+812*std::clamp((p.first-std::max(0.,elapsed-60))/60.,0.,1.)),
-                                            float(193-32*p.second/peak));};
-        sink->BeginFigure(Point2F(50,194),D2D1_FIGURE_BEGIN_FILLED);
+        for(int i=0;i<10;++i){
+            float r=i%2?4.7f:9,angle=i*.62831853f;
+            auto p=Point2F(x+sin(angle)*r,y-cos(angle)*r);
+            if(!i)sink->BeginFigure(p,D2D1_FIGURE_BEGIN_FILLED);
+            else sink->AddLine(p);
+        }
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);sink->Close();sink->Release();
+        brush->SetColor(ColorF(filled?0xe4a12d:0x8295a7));
+        if(filled)target->FillGeometry(path,brush);
+        target->DrawGeometry(path,brush,1.4f);
+    }
+    path->Release();
+}
+void Canvas::chart(const std::deque<std::pair<double,double>>& values,double elapsed,double rate){
+    for(float y:{88.5f,115.5f,142.5f})line(730,y,987,y,0x2c5360);
+    if(values.empty()){line(730,142,987,142,aqua,2);return;}
+    double peak=rate;
+    for(auto p:values)peak=std::max(peak,p.second);
+    float y=float(142-51*rate/peak);
+    for(int i=730;i<984;i+=9)line(i,y,i+5,y,0x679ca9);
+    ID2D1PathGeometry* path{};ID2D1GeometrySink* sink{};
+    if(FAILED(factory->CreatePathGeometry(&path)))return;
+    if(SUCCEEDED(path->Open(&sink))){
+        auto pos=[&](auto p){return Point2F(float(730+257*std::clamp((p.first-std::max(0.,elapsed-60))/60.,0.,1.)),
+                                            float(142-51*p.second/peak));};
+        sink->BeginFigure(Point2F(730,143),D2D1_FIGURE_BEGIN_FILLED);
         for(auto p:values)sink->AddLine(pos(p));
         auto last=pos(values.back());
-        sink->AddLine(Point2F(last.x,194));sink->EndFigure(D2D1_FIGURE_END_CLOSED);sink->Close();sink->Release();
+        sink->AddLine(Point2F(last.x,143));sink->EndFigure(D2D1_FIGURE_END_CLOSED);sink->Close();sink->Release();
         brush->SetColor(ColorF(aqua,.13f));target->FillGeometry(path,brush);
         auto prev=pos(values.front());
         for(auto p:values){
@@ -93,7 +110,7 @@ void Canvas::chart(const std::deque<std::pair<double,double>>& values,double ela
 
 void App::paint(HDC dc,bool overviewOnly){
     RECT area;GetClientRect(win,&area);
-    if(overviewOnly)area.bottom=px(246);
+    if(overviewOnly)area.bottom=px(188);
     auto& c=canvas;
     if(!c.begin(dc,area,scale))return;
     dirty=false;if(!overviewOnly)hits.clear();
@@ -114,11 +131,13 @@ void App::paint(HDC dc,bool overviewOnly){
         }
         c.rect(x,y,w,h,8,bg);txt(label,x,y,w,h,13,fg,bold,1);
     };
-    auto box=[&](int id,Str label,int x,int y,int w,bool checked,bool enabled=true,int fg=ink){
-        hit(id,x,y,w,24,enabled);
-        c.rect(x,y+5,14,14,1,checked?teal:white,enabled?(checked||hover==id?teal:0x777777):edge);
-        if(checked){c.line(x+3,y+11,x+6,y+15,white,1.6f);c.line(x+6,y+15,x+11,y+8,white,1.6f);}
-        txt(label,x+19,y,w-18,24,13,enabled?fg:muted);
+    auto toggle=[&](int id,Str label,int x,int y,int w,bool checked,bool enabled=true){
+        hit(id,x,y,w,30,enabled);
+        int color=enabled?(hover==id?teal:ink):muted;
+        txt(label,x,y,w-38,30,13,color);
+        int a=x+w-32;
+        c.rect(a,y+6,32,18,9,checked?(enabled?teal:0x7fbaaf):0xc7d3dd);
+        c.rect(a+(checked?16:2),y+8,14,14,7,white);
     };
     auto combo=[&](int id,Str label,int x,int y,int w,bool enable){
         hit(id,x,y,w,42,enable);
@@ -126,116 +145,217 @@ void App::paint(HDC dc,bool overviewOnly){
         txt(label,x+12,y,w-46,42,14,enable?ink:muted);
         int a=x+w-22;c.line(a-5,y+18,a,y+23,muted,1.5f);c.line(a,y+23,a+5,y+18,muted,1.5f);
     };
-    Config cfg;
+    Config cfg,rate;
     bool valid=config(cfg).empty();
     Config shown=running() || !valid || status!=L"待机"?applied:cfg;
-    D2D1_GRADIENT_STOP stops[]={{0,ColorF(0x10233e)},{1,ColorF(0x124154)}};
+    D2D1_GRADIENT_STOP stops[]={{0,ColorF(0x10273e)},{1,ColorF(0x114651)}};
     ID2D1GradientStopCollection* colors{};ID2D1LinearGradientBrush* bg{};
-    c.rect(24,22,864,217,16,0x102b42);
+    c.rect(24,20,992,157,18,0x102b42);
     if(SUCCEEDED(c.target->CreateGradientStopCollection(stops,2,&colors)) &&
-       SUCCEEDED(c.target->CreateLinearGradientBrush(LinearGradientBrushProperties(Point2F(24,22),Point2F(888,230)),colors,&bg)))
-        c.target->FillRoundedRectangle(RoundedRect(RectF(24,22,888,239),16,16),bg);
+       SUCCEEDED(c.target->CreateLinearGradientBrush(LinearGradientBrushProperties(Point2F(24,20),Point2F(1016,177)),colors,&bg)))
+        c.target->FillRoundedRectangle(RoundedRect(RectF(24,20,1016,177),18,18),bg);
     release(bg);release(colors);
-    c.line(59,45,59,57,aqua,2);c.line(53,51,59,57,aqua,2);c.line(59,57,65,51,aqua,2);
-    c.line(51,59,51,63,aqua,2);c.line(51,63,67,63,aqua,2);c.line(67,63,67,59,aqua,2);
-    txt(L"下载概览",78,38,200,30,16,white,1);
+    c.line(60,43,60,55,aqua,2);c.line(54,49,60,55,aqua,2);c.line(60,55,66,49,aqua,2);
+    c.line(52,57,52,61,aqua,2);c.line(52,61,68,61,aqua,2);c.line(68,61,68,57,aqua,2);
+    txt(L"下载概览",79,36,96,30,17,white,1);
     Str state=probing?L"检测中":retry.empty()?status:L"重连中";
-    int sw=34+int(state.size())*12;
-    c.rect(862-sw,42,sw,25,13,0x2b5365);c.rect(872-sw,51,7,7,4,bad?0xff9776:busy()?aqua:0x95b6cb);
-    txt(state,886-sw,42,sw-24,25,12,white);
-    txt(L"实时速度",50,83,210,24,13,0xb6cfdf);
-    txt(L"已接收",327,83,220,24,13,0xb6cfdf);
-    txt(L"剩余时间",603,83,240,24,13,0xb6cfdf);
+    int sw=35+int(state.size())*12;
+    c.rect(161,39,sw,25,13,0x2b4a5c);c.rect(171,48,7,7,4,bad?0xff9776:busy()?aqua:0x95b6cb);
+    txt(state,185,39,sw-24,25,12,white);
+    txt(L"已运行 "+timeText(floor(elapsed))+L"     ·     重试 "+to_wstring(retries)+L" 次     ·     切换 "+to_wstring(switched)+L" 次",254,37,400,28,12,0xb9d0dd,0,2);
+    txt(L"实时速度",51,79,210,24,13,0xb6cfdf);
+    txt(L"已接收",284,79,195,24,13,0xb6cfdf);
+    txt(L"剩余时间",487,79,145,24,13,0xb6cfdf);
     wchar_t b[64];swprintf(b,64,L"%.2f Mbps",speed);
-    txt(b,50,106,272,42,29,aqua,2);
-    txt(sizeText(double(total)),327,106,270,42,29,white,2);
-    txt(shown.remaining(elapsed),603,106,255,42,shown.seconds?29:24,white,2);
+    txt(b,50,101,231,47,speed>=1000?25:29,aqua,2);
+    txt(sizeText(double(total)),283,101,200,47,29,white,2);
+    txt(shown.remaining(elapsed),486,101,197,47,shown.seconds?29:24,white,2);
+    c.line(693.5,43,693.5,151,0x305763);
+    txt(L"近 60 秒",730,37,114,29,13,0xc3dae7);
+    txt(L"限速 "+number(shown.mbps,3)+L" Mbps",840,37,147,29,12,0xc3dae7,0,2);
     c.chart(points,elapsed,shown.mbps);
-    txt(L"已运行 "+timeText(floor(elapsed))+L"    ·    重试 "+to_wstring(retries)+L" 次    ·    切换 "+to_wstring(switched)+L" 次",50,199,560,26,12,0xc3dae7);
-    txt(shown.mode(),620,199,242,26,12,0xc3dae7,0,2);
-
     if(overviewOnly){
         if(FAILED(c.target->EndDraw())){c.discard();redraw();}
         return;
     }
-    c.rect(24,255,864,357,16,white,0xdde6f2);
-    auto page=[&](int id,Str title,int x,int w){
-        btn(id,title,x,274,w,35,tab==id?light:white,tab==id?0x00675e:muted,id==History||!busy()||mode==id,tab==id);
+
+    constexpr int rule=0xe5ecf2;
+    c.rect(24,197,620,454,16,white,rule);
+    c.rect(664,197,352,454,16,white,rule);
+    c.line(25,256.5,643,256.5,rule);
+    c.line(665,256.5,1015,256.5,rule);
+    auto nav=[&](int id,Str title,int x,int w){
+        bool enabled=id==History||!busy()||mode==id;
+        hit(id,x,206,w,47,enabled);
+        txt(title,x,206,w,43,15,tab==id || (hover==id&&enabled)?teal:enabled?muted:0xaab7c4,tab==id,1);
+        if(tab==id)c.rect(x+6,254,w-12,3,1.5f,teal);
     };
-    page(Online,L"测速节点",50,86);page(Custom,L"自定义直链",142,100);page(History,L"运行记录",248,90);
-    c.line(50,325.5,862,325.5,0xe3ecf6);
+    nav(Online,L"测速节点",42,72);nav(Custom,L"自定义直链",137,88);nav(History,L"运行记录",248,72);
+    auto link=[&](int id,Str label,int x,int y,int w,bool enable=true){
+        hit(id,x,y,w,32,enable);
+        if(enable && id==hover)c.rect(x,y,w,32,7,ice);
+        txt(label,x,y,w,32,13,enable?teal:0x99abba,0,1);
+    };
+    bool idle=!busy();
     if(tab==History){
-        btn(ResetLog,L"清空记录",778,274,84,35);
-        txt(L"最近 80 条记录，仅在本次运行中保留",375,274,388,35,12,muted,0,2);
+        link(ResetLog,L"清空记录",530,211,92);
+    }else if(tab==Online){
+        auto& l=list();bool loading=bool(l.fetch.job);
+        link(LocalSwitch,group==favoriteGroup?L"经典节点":L"我的收藏  "+to_wstring(lists[favoriteGroup].raw.size()),495,211,125,idle);
+        txt(L"数据源",49,277,200,24,13,ink,1);
+        txt(L"节点分类",365,277,210,24,13,ink,1);
+        combo(Provider,providers[providerOf(group)],48,309,299,idle);
+        combo(Category,groups[group].name,364,309,256,idle);
+        txt(L"测速节点",49,372,130,24,13,ink,1);
+        Str count=l.checked?to_wstring(l.good.size())+L" / "+to_wstring(l.raw.size())+L" 可用":to_wstring(l.raw.size())+L" 个节点";
+        if(!local() && !l.stamp.empty())count+=L"    ·    "+l.stamp+L" 更新";
+        txt(loading?L"正在更新…":count,188,372,432,24,12,muted,0,2);
+        Str empty=l.checked?L"暂无可用节点":loading?L"正在获取节点…":group==favoriteGroup?L"暂无收藏":L"请更新列表";
+        bool selectable=idle&&!loading&&!l.nodes().empty();
+        combo(Server,l.nodes().empty()?empty:l.nodes()[l.index].display(),48,404,473,selectable);
+        bool saved=favoriteSelected();
+        hit(Favorite,533,404,87,42,selectable);
+        c.rect(533,404,87,42,8,hover==Favorite?ice:white,edge);
+        c.star(551,425,saved);
+        txt(saved?(group==favoriteGroup?L"移除":L"已收藏"):L"收藏",565,404,51,42,13,selectable?ink:muted,0,1);
+        btn(Probe,probing?L"取消检测":l.checked?L"重新检测":L"检测节点",48,470,110,39,light,teal,!running()&&!loading&&!l.raw.empty()&&!cancelling,1);
+        if(!local()||l.checked)link(Refresh,local()?L"全部节点":L"更新列表",168,474,90,idle&&!loading);
+        Str check=probing?to_wstring(completed)+L" / "+to_wstring(l.raw.size())+L"    ·    "+to_wstring(passed.size())+L" 可用":l.checked?L"按耗时排序":L"尚未检测";
+        txt(check,300,470,320,39,13,muted,0,2);
+        c.line(48,534.5,620,534.5,rule);
+        toggle(Fallback,L"故障切换",48,550,113,fallback,idle&&!loading&&l.nodes().size()>1);
+        if(providerOf(group)==0||group==favoriteGroup)toggle(Compat,L"HTTP 兼容",216,550,119,compat,idle);
+        if(local())txt(group==classicGroup?L"本地内置   ·   100 MiB / 文件   ·   HTTP":L"收藏保存在本机，最多 128 个节点",48,591,510,34,12,muted);
+        else{
+            txt(L"来源仓库",48,591,60,34,12,muted);
+            hit(Link,106,592,210,32);
+            c.text(groups[group].repo(),106,591,295,34,12,teal,0,0,true);
+        }
     }else{
-        int x=tab==Online?686:778;
-        txt(direct?(adapter.empty()?L"仅物理网卡":L"直连 · "+adapter):L"跟随系统分流",354,274,x-392,35,13,teal,0,2);
-        c.line(x-19.5f,283,x-19.5f,300,0xdde6f2);
-        box(Direct,L"仅物理网卡",x,279,86,direct,!busy());
-        c.line(456.5,345,456.5,589,0xe3ecf6);
-        if(tab==Online){
-            auto& l=list();bool loading=bool(l.fetch.job);
-            box(Fallback,L"故障切换",791,279,73,fallback,!busy()&&!loading&&l.nodes().size()>1);
-            txt(L"数据源",50,343,160,24,13,ink,1);txt(L"节点分类",286,343,140,24,13,ink,1);
-            combo(Provider,providers[providerOf(group)],50,374,222,!busy());
-            combo(Category,groups[group].name,286,374,145,!busy());
-            txt(L"测速节点",50,433,100,24,13,ink,1);
-            Str count=to_wstring(l.raw.size())+L" 个节点";
-            if(l.checked)count=to_wstring(l.good.size())+L" / "+to_wstring(l.raw.size())+L" 可用";
-            Str counter=local()?count:l.stamp.empty()?L"尚未更新":count+L"   ·   "+l.stamp+L" 更新";
-            txt(loading?L"正在更新…":counter,155,433,276,24,12,muted,0,2);
-            Str empty=l.checked?L"暂无可用节点":loading?L"正在获取节点…":group==favoriteGroup?L"暂无收藏":L"请更新列表";
-            bool selectable=!busy()&&!loading&&!l.nodes().empty();
-            combo(Server,l.nodes().empty()?empty:l.nodes()[l.index].display(),50,464,301,selectable);
-            bool saved=favoriteSelected();
-            btn(Favorite,saved?(group==favoriteGroup?L"移除":L"已收藏"):L"＋ 收藏",359,464,72,42,
-                saved?0xfff1d8:ice,saved?0x895504:teal,selectable);
-            btn(Refresh,local()?L"全部节点":L"更新列表",50,521,80,35,ice,ink,!busy()&&!loading&&(!local()||l.checked));
-            btn(Probe,probing?L"取消检测":l.checked?L"重新检测":L"检测节点",138,521,80,35,light,teal,!running()&&!loading&&!l.raw.empty()&&!cancelling);
-            auto favCount=lists[favoriteGroup].raw.size();
-            btn(LocalSwitch,group==favoriteGroup?L"经典节点":L"我的收藏 "+to_wstring(favCount),226,521,102,35,ice,ink,!busy());
-            if(providerOf(group)==0 || group==favoriteGroup)
-                box(Compat,L"HTTP 兼容",340,527,91,compat,!busy());
-            else if(group==classicGroup)txt(L"HTTP 直链",330,521,101,35,12,muted,0,2);
-            if(local())txt(group==classicGroup?L"内置列表  ·  无需联网更新":L"本机收藏  ·  最多 128 个",50,568,202,24,12,muted);
-            else{
-                txt(L"来源仓库",50,568,52,24,12,muted);
-                hit(Link,102,568,group<8?185:165,24);
-                c.text(groups[group].repo(),102,568,200,24,12,teal,0,0,true);
+        auto& g=playlist();auto ids=g.visible();
+        bool has=!ids.empty();
+        if(editing==Import){
+            txt(L"添加到「"+g.name+L"」",48,272,450,34,16,ink,1);
+            link(Paste,L"从剪贴板粘贴",505,273,115);
+            c.rect(48,329,572,207,10,white,GetFocus()==field(Url)?teal:edge);
+            txt(L"每行一个地址，重复项会自动跳过。",49,540,540,30,12,muted);
+            link(CancelGroup,L"取消",400,587,85);
+            btn(AddLink,L"添加到分组",494,582,126,42,teal,white,true,1);
+        }else if(editing){
+            bool deleting=editing==DeleteGroup;
+            txt(deleting?L"删除分组":editing==NewGroup?L"新建分组":L"修改分组名称",48,282,558,35,18,ink,1);
+            if(deleting){
+                txt(L"确定删除「"+g.name+L"」？",48,347,560,36,16,ink,1);
+                txt(L"本组 "+to_wstring(g.links.size())+L" 条直链及组内收藏将一起删除。",48,387,550,32,13,red);
+            }else{
+                txt(L"分组名称",48,342,560,25,13,muted);
+                c.rect(48,381,572,45,8,white,GetFocus()==field(GroupName)?teal:edge);
+                txt(editing==NewGroup?L"新分组默认记住直链，可随时关闭「记住本组」。":L"修改名称会保留本组的直链和收藏。",48,436,560,30,13,muted);
             }
-            txt(probing?to_wstring(completed)+L" / "+to_wstring(l.raw.size())+L"  ·  "+to_wstring(passed.size())+L" 可用":l.checked?L"按耗时排序":L"节点未检测",295,568,136,24,12,muted,0,2);
+            link(CancelGroup,L"取消",400,587,85);
+            btn(AcceptGroup,deleting?L"确认删除":editing==NewGroup?L"创建分组":L"保存名称",494,582,126,42,deleting?red:teal,white,true,1);
         }else{
-            txt(L"文件直链",50,343,160,24,13,ink,1);txt(L"HTTP / HTTPS",240,343,191,24,12,muted,0,2);
-            c.rect(50,374,381,103,8,white,GetFocus()==field(Url)?teal:edge);
-            btn(Paste,L"粘贴链接",50,492,84,35,light,teal,!busy());
-            btn(Clear,L"清空",144,492,58,35,ice,ink,!busy());
-            txt(L"仅使用此地址，文件读完后会重新请求。",50,536,381,29,12,muted);
+            if(has)btn(Import,g.draft.empty()?L"＋  添加直链":L"继续添加",504,209,116,36,light,teal,idle,1);
+            // The folder heading selects groups. Less frequent commands live in the dropdown.
+            hit(GroupChoice,45,268,188,39,idle);
+            if(hover==GroupChoice)c.rect(43,268,187,39,7,ice);
+            c.rect(49,280,10,7,2,teal);
+            c.rect(49,283,20,13,3,teal);
+            c.line(50,285,68,285,0x64b2a7,1);
+            txt(g.name,78,267,123,40,15,ink,1);
+            c.line(205,285,210,290,muted,1.5f);c.line(210,290,215,285,muted,1.5f);
+            c.line(232.5,278,232.5,297,edge);
+            link(NewGroup,L"新建分组",241,271,84,idle);
+            if(has){
+                link(FilterLinks,g.onlyFavorites?L"查看全部":L"只看收藏",432,271,84,idle);
+                link(CheckLinks,probing?L"取消检测":L"检测直链",527,271,93,!running()&&!cancelling);
+                const size_t start=page*perPage;
+                for(size_t row=0;row<perPage && row+start<ids.size();++row){
+                    size_t i=ids[start+row];int y=314+int(row)*52;
+                    const auto& n=g.links[i];bool selected=i==g.selected;
+                    auto ep=parseUrl(n.url);
+                    if(!ep)continue;
+                    auto path=ep->path.substr(0,ep->path.find(L'?'));
+                    Str title=path.substr(path.rfind(L'/')+1);
+                    if(title.empty())title=ep->host;
+                    int id=Row+int(row);
+                    bool hot=hover==id || hover==Star+int(row)||hover==Remove+int(row);
+                    c.rect(42,y,584,49,8,selected?light:hot?ice:white);
+                    hit(id,42,y,490,49,idle);
+                    c.rect(56,y+18,14,14,7,white,selected?teal:0xb9c8d6);
+                    if(selected)c.rect(59,y+21,8,8,4,teal);
+                    txt(title,84,y+3,307,23,14,selected?0x086657:ink,selected);
+                    txt(to_wstring(i+1)+L"   ·   "+(ep->secure?L"HTTPS":L"HTTP")+L"   ·   "+ep->host,84,y+24,326,20,11,muted);
+                    Str state=n.ms<0?L"失效":n.ms?to_wstring(n.ms)+L" ms":L"未检测";
+                    if(selected && running())state=retry.empty()?L"下载中":L"重连中";
+                    txt(state,405,y,114,49,12,n.ms<0?red:n.ms||(selected&&running())?teal:muted,0,2);
+                    hit(Star+int(row),535,y+8,36,34,idle);
+                    hit(Remove+int(row),579,y+8,36,34,idle);
+                    c.star(553,y+25,n.favorite);
+                    int cross=hover==Remove+int(row)?red:0x8b9dae;
+                    c.line(592,y+20,602,y+30,cross,1.5f);c.line(592,y+30,602,y+20,cross,1.5f);
+                }
+                int failures=0;for(auto i:ids)failures+=g.links[i].ms<0;
+                Str count=to_wstring(ids.size())+L" 条直链"+(failures?L"   ·   "+to_wstring(failures)+L" 条失效":Str{});
+                if(probing)count=L"正在检测   "+to_wstring(completed)+L" / "+to_wstring(linkQueue.size());
+                txt(count,49,526,330,32,12,muted);
+                size_t pages=(ids.size()+perPage-1)/perPage;
+                if(pages>1){
+                    link(PrevPage,L"上一页",439,526,64,page>0);
+                    txt(to_wstring(page+1)+L" / "+to_wstring(pages),503,526,54,32,12,muted,0,1);
+                    link(NextPage,L"下一页",557,526,64,page+1<pages);
+                }
+            }else{
+                c.rect(306,342,56,56,18,light);
+                c.rect(323,361,22,11,5,-1,teal);c.rect(316,369,22,11,5,-1,teal);
+                txt(L"这个分组还没有直链",55,408,558,30,16,ink,1,1);
+                txt(L"一次粘贴多个文件地址，每行一条",55,440,558,22,13,muted,0,1);
+                btn(Import,g.draft.empty()?L"＋  添加直链":L"继续添加",264,478,140,40,light,teal,idle,1);
+            }
+            c.line(48,566.5,620,566.5,rule);
+            txt(L"下载模式",48,581,74,43,13,ink,1);
+            combo(PlayMode,playModes[int(g.mode)],120,582,170,idle);
+            if(g.mode==Rotation::Timed){
+                c.rect(305,582,104,42,8,white,GetFocus()==field(Seconds)?teal:edge);
+                txt(L"秒",376,582,27,42,13,muted,0,1);
+            }
+            toggle(Remember,L"记住本组",507,588,113,g.remember,idle);
         }
-        txt(L"下载限速",481,343,140,24,13,ink,1);
-        Config rate;
-        bool ok=parseSettings(get(Rate),L"0",L"0",rate).empty();
-        txt(ok?L"约 "+number(rate.mbps/8,4)+L" MB/s":L"请输入有效限速",627,343,235,24,12,ok?muted:red,0,2);
-        auto input=[&](int id,int x,int y,int w,Str unit){
-            c.rect(x,y,w,42,8,white,GetFocus()==field(id)?teal:edge);
-            txt(unit,x+w-60,y,49,42,14,muted,0,2);
-        };
-        input(Rate,481,374,381,L"Mbps");
-        for(int i=0;i<6;i++){
-            bool selected=ok&&rates[i]==rate.mbps;
-            btn(Fast+i,to_wstring(rates[i]),481+i*64,428,56,31,selected?light:ice,selected?teal:ink,!stopping,selected);
-        }
-        txt(L"运行时长",481,469,150,34,13,ink,1);txt(L"流量上限",678,469,150,34,13,ink,1);
-        input(Minutes,481,505,183,L"分钟");input(Cap,678,505,183,L"GB");
-        double estimate=cfg.seconds*cfg.mbps*125000;
-        if(cfg.cap && (!estimate||estimate>cfg.cap))estimate=double(cfg.cap);
-        txt(!valid?L"请检查下载设置":estimate?L"预计最多 "+sizeText(estimate)+L"   ·   时长填 0 不限时":L"不限时长和流量",481,560,290,24,12,valid?muted:red);
-        box(Manual,L"仅手动停止",778,560,86,parseSettings(L"1",get(Minutes),get(Cap),rate).empty()&&!rate.seconds&&!rate.cap,true,teal);
     }
-    txt(retry.empty()?note:retry,26,618,861,40,13,bad?red:muted);
-    btn(Hide,L"收起到托盘",24,666,102,40,0xe2eaf4);
-    txt(L"最小化后继续运行，关闭窗口时停止并退出。",142,666,400,40,12,muted);
-    if(running())btn(Stop,stopping?L"停止中…":L"停止下载",590,664,128,44,red,white,!stopping,1);
-    btn(Go,running()?L"应用修改":L"开始下载",730,664,158,44,teal,white,canGo(),1);
+
+    txt(L"下载设置",689,205,156,44,16,ink,1);
+    txt(shown.mode(),815,205,176,44,12,muted,0,2);
+    txt(L"下载限速",689,270,138,24,13,ink,1);
+    bool ok=parseSettings(get(Rate),L"0",L"0",rate).empty();
+    txt(ok?L"约 "+number(rate.mbps/8,4)+L" MB/s":L"请输入有效限速",815,270,176,24,12,ok?muted:red,0,2);
+    auto input=[&](int id,int x,int y,int w,Str unit){
+        c.rect(x,y,w,42,8,white,GetFocus()==field(id)?teal:edge);
+        txt(unit,x+w-60,y,49,42,13,muted,0,2);
+    };
+    input(Rate,689,301,302,L"Mbps");
+    c.rect(689,353,302,34,8,ice);
+    for(int i=0;i<6;i++){
+        bool selected=ok&&rates[i]==rate.mbps;
+        int x=690+50*i;
+        hit(Fast+i,x,354,50,32,!stopping);
+        if(selected || hover==Fast+i)c.rect(x+1,355,48,30,7,selected?white:light,selected?edge:-1);
+        txt(to_wstring(rates[i]),x,354,50,32,13,selected?teal:muted,selected,1);
+    }
+    txt(L"运行时长",689,403,143,24,13,ink,1);
+    txt(L"流量上限",850,403,140,24,13,ink,1);
+    input(Minutes,689,435,142,L"分钟");input(Cap,850,435,141,L"GB");
+    double estimate=cfg.seconds*cfg.mbps*125000;
+    if(cfg.cap && (!estimate||estimate>cfg.cap))estimate=double(cfg.cap);
+    txt(!valid?L"请检查下载设置":estimate?L"预计最多接收 "+sizeText(estimate)+L"    ·    填 0 取消限制":L"不限时长和流量",689,484,302,26,12,valid?muted:red);
+    c.line(689,524.5,991,524.5,rule);
+    toggle(Manual,L"仅手动停止",689,539,302,parseSettings(L"1",get(Minutes),get(Cap),rate).empty()&&!rate.seconds&&!rate.cap);
+    toggle(Direct,L"仅物理网卡",689,583,302,direct,idle);
+    txt(direct?(adapter.empty()?L"验证实际网卡":adapter):L"跟随系统分流",804,583,138,30,12,muted,0,2);
+    txt(retry.empty()?note:retry,27,654,988,34,13,bad?red:muted);
+    btn(Hide,L"收起到托盘",24,692,118,42,0xe2eaf4);
+    txt(L"最小化后继续运行，关闭窗口时停止并退出。",159,692,440,42,12,muted);
+    if(running())btn(Stop,stopping?L"停止中…":L"停止下载",683,690,135,46,red,white,!stopping,1);
+    btn(Go,running()?L"应用修改":L"开始下载",836,690,180,46,teal,white,canGo(),1);
     if(FAILED(c.target->EndDraw())){c.discard();redraw();}
 }
 } // namespace flow

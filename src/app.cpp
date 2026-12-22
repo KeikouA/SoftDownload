@@ -15,14 +15,15 @@ void App::record(Str text){
 }
 void App::setTab(int id){
     if(id!=History && busy() && id!=mode)return;
+    if(id!=Custom)editing=0;
     tab=id;
     if(tab!=History)mode=tab;
     if(!busy() && status==L"待机"){
-        if(tab==Custom)say(L"请输入获准重复下载的文件直链。下载内容不会保存。");
+        if(tab==Custom && !editing)customHint();
         if(tab==Online)groupHint();
     }
     layout();redraw();
-    if(tab==Custom && !busy())SetFocus(field(Url));
+    if(tab==Custom && !busy() && editing==Import)SetFocus(field(Url));
     if(tab==Online && !busy() && online && !local() && list().due<=now())refresh();
 }
 void App::groupHint(){
@@ -153,21 +154,21 @@ void App::go(){
     }
     Nodes targets;
     Str name;
+    Plan plan;
     if(mode==Custom){
-        Str url=trim(get(Url));auto ep=parseUrl(url);
-        if(!ep){
-            say(L"请输入有效的 HTTP 或 HTTPS 文件直链。",true);
-            if(hidden)tray(NIM_MODIFY,note);else SetFocus(field(Url));
+        if(!prepareLinks(targets,plan)){
+            if(hidden)tray(NIM_MODIFY,note);
+            else if(tab==Custom && playlist().links.empty())action(Import);
             return;
         }
-        name=ep->host;targets.push_back({{},name,url,0,Kind::Custom});
+        name=Str(playModes[int(plan.mode)])+L" · "+targets.front().label;
     }else{
         auto& ns=list().nodes();initial=list().index;name=ns[initial].display();
         for(size_t k=0;k<(fallback?ns.size():1);k++)targets.push_back(ns[(initial+k)%ns.size()]);
     }
     applied=c;total=previous=retries=switched=0;elapsed=speed=0;points={{0,0}};
     status=L"下载中";adapter.clear();retry.clear();stopping=false;
-    down.start(c,[targets=std::move(targets),d=direct](Job& j){transfer(j,targets,d);});
+    down.start(c,[targets=std::move(targets),d=direct,plan](Job& j){transfer(j,targets,d,plan);});
     tickAt=down.job->start;
     say(L"正在下载 · "+name+L"   修改参数后点击「应用修改」。");
     record(L"开始下载 · "+name+L" · "+number(c.mbps,4)+L" Mbps · "+c.mode());
@@ -189,6 +190,19 @@ void App::downloadTick(){
     std::deque<Str> entries;
     {std::lock_guard lk(j->guard);entries.swap(j->log);retry=j->retryText;adapter=j->adapter;}
     for(auto& entry:entries)record(entry);
+    if(mode==Custom){
+        auto& group=playlist();
+        for(size_t i=0;i<linkQueue.size();++i){
+            if(j->invalid[i] && group.links[linkQueue[i]].ms>=0){
+                group.links[linkQueue[i]].ms=-1;redraw();
+            }
+        }
+        const int changes=j->switches.load();
+        if(switched!=changes){
+            switched=changes;group.selected=linkQueue[j->active.load()];revealSelection();
+            say(L"正在下载 · "+Str(playModes[int(group.mode)])+L" · "+group.links[group.selected].label(group.selected));
+        }
+    }
     if(switched!=j->switches.load() && mode==Online){
         switched=j->switches;list().index=(initial+switched)%list().nodes().size();
         say(L"已切换至 "+list().nodes()[list().index].display());
@@ -201,7 +215,7 @@ void App::downloadTick(){
     }
     if(oldRetry!=retry || oldAdapter!=adapter)redraw();
     if(!hidden && !dirty && sample){
-        RECT top{0,0,px(912),px(246)};
+        RECT top{0,0,px(1040),px(188)};
         InvalidateRect(win,&top,FALSE);
     }
 }
@@ -211,7 +225,7 @@ void App::timer(){
     for(int i=0;i<int(std::size(groups));i++){
         fetchDone(i);if(lists[i].fetch.job)loading=true;
     }
-    if(probing)probeTick();
+    if(probing){if(mode==Custom)checkLinkTick();else probeTick();}
     if(running())downloadTick();
     if(online && !local() && !busy() && mode==Online && !list().fetch.job && now()>=list().due){refresh();return;}
     static double notifyAt=0;
@@ -221,6 +235,29 @@ void App::timer(){
 }
 void App::select(int id,int index){
     if(index<0 || busy())return;
+    if(id==GroupChoice){
+        int extra=index-int(library.size());
+        if(extra<0)showGroup(index);
+        else if(extra<=2)editGroup(extra==0?NewGroup:extra==1?RenameGroup:DeleteGroup);
+        return;
+    }
+    if(id==PlayMode && index<int(std::size(playModes))){
+        auto next=library;next[currentGroup].mode=Rotation(index);
+        if(saveLibraryChange(std::move(next),playlist().remember)){
+            layout();
+            constexpr const wchar_t* help[]={L"固定下载当前选中的直链，文件读完后重新请求。",L"从选中项开始，每读完一个文件按本组顺序换到下一条。",L"读完后随机选择本组另一条可用直链。",L"按指定秒数切换到下一条，文件提前读完会重复读取至切换时间。"};
+            say(help[index]);
+        }
+        return;
+    }
+    if(id==LinkChoice){
+        auto ids=playlist().visible();
+        if(size_t(index)<ids.size()){
+            playlist().selected=ids[index];
+            say(playlist().links[ids[index]].label(ids[index],true));
+        }
+        return;
+    }
     if(id==Server){
         if(size_t(index)<list().nodes().size()){
             list().index=index;
@@ -243,6 +280,17 @@ void App::switchGroup(int n){
     redraw();
 }
 void App::action(int id){
+    if(id>=Row && id<Remove+int(perPage)){
+        if(busy() || tab!=Custom || editing)return;
+        auto ids=playlist().visible();
+        size_t pos=page*perPage+(id%10);
+        if(pos>=ids.size())return;
+        playlist().selected=ids[pos];
+        if(id>=Remove)linkAction(RemoveLink);
+        else if(id>=Star)linkAction(StarLink);
+        else select(LinkChoice,int(pos));
+        return;
+    }
     if(id>=Fast && id<Fast+6){
         int r=rates[id-Fast];put(Rate,to_wstring(r));
         if(running() && !stopping){applied.mbps=r;down.job->update(applied);record(L"即时限速 · "+to_wstring(r)+L" Mbps");}
@@ -250,11 +298,22 @@ void App::action(int id){
     }
     switch(id){
     case Online:case Custom:case History:setTab(id);break;
-    case Provider:case Category:case Server:dropdown(id);break;
+    case Provider:case Category:case Server:case PlayMode:case LinkChoice:case GroupChoice:dropdown(id);break;
+    case NewGroup:case RenameGroup:case DeleteGroup:case AcceptGroup:case CancelGroup:editGroup(id);break;
+    case Import:
+        if(!busy()){
+            editing=Import;layout();SetFocus(field(Url));
+            say(L"每行填写一条获准重复下载的大文件地址，按 Ctrl + Enter 添加。");
+        }
+        break;
+    case PrevPage:if(page>0)--page;break;
+    case NextPage:if((page+1)*perPage<playlist().visible().size())++page;break;
+    case AddLink:case RemoveLink:case StarLink:case FilterLinks:case Remember:case CheckLinks:linkAction(id);break;
     case Direct:
         if(busy())break;
         direct=!direct;adapter.clear();
         for(auto& l:lists)if(l.checked)l.reset();
+        for(auto& g:library)for(auto& n:g.links)n.ms=0;
         say(direct?L"仅物理网卡已开启，将跳过系统代理并检查连接网卡。":L"已恢复跟随系统分流。");break;
     case Fallback:if(!busy())fallback=!fallback;break;
     case Refresh:refresh();break;
@@ -291,7 +350,13 @@ void App::action(int id){
         if(!busy()){
             HWND h=field(Url);SetFocus(h);
             if(id==Clear)put(Url,L"");
-            else {SendMessageW(h,EM_SETSEL,0,-1);SendMessageW(h,WM_PASTE,0,0);put(Url,trim(get(Url)));}
+            else {
+                Str text=trim(get(Url));
+                SendMessageW(h,EM_SETSEL,0,-1);
+                SendMessageW(h,WM_PASTE,0,0);
+                Str extra=trim(get(Url));
+                if(!text.empty() && extra!=text)put(Url,text+L"\r\n"+extra);
+            }
         }
         break;
     case Manual:{
@@ -336,7 +401,18 @@ void App::dropdown(int id){
     auto a=std::find_if(hits.begin(),hits.end(),[&](Hit b){return b.id==id;});
     if(a==hits.end())return;
     std::vector<Str> items;int sel=0;
-    if(id==Provider){items.assign(std::begin(providers),std::end(providers));sel=providerOf(group);}
+    if(id==GroupChoice){
+        for(auto& g:library)items.push_back(g.name+L"  ·  "+to_wstring(g.links.size())+L" 条");
+        items.push_back(L"＋  新建分组…");items.push_back(L"修改当前组名称…");items.push_back(L"删除当前分组…");
+        sel=int(currentGroup);
+    }else if(id==PlayMode){
+        items.assign(std::begin(playModes),std::end(playModes));sel=int(playlist().mode);
+    }else if(id==LinkChoice){
+        for(auto idx:playlist().visible()){
+            if(idx==playlist().selected)sel=int(items.size());
+            items.push_back(playlist().links[idx].label(idx,true));
+        }
+    }else if(id==Provider){items.assign(std::begin(providers),std::end(providers));sel=providerOf(group);}
     else if(id==Category){
         int base=firstGroup[providerOf(group)];sel=group-base;
         for(int i=base;i<firstGroup[providerOf(group)+1];i++)items.emplace_back(groups[i].name);
@@ -350,7 +426,7 @@ void App::dropdown(int id){
     MONITORINFO mi{sizeof(mi)};GetMonitorInfoW(MonitorFromWindow(win,MONITOR_DEFAULTTONEAREST),&mi);
     if(p.y+height>mi.rcWork.bottom)p.y-=height+px(a->h+4);
     popup=CreateWindowExW(WS_EX_TOOLWINDOW,L"LISTBOX",L"",WS_POPUP|WS_BORDER|WS_VSCROLL|LBS_NOINTEGRALHEIGHT|LBS_NOTIFY,
-        p.x,p.y,px(id==Server?530:a->w),height,win,nullptr,instance,nullptr);
+        p.x,p.y,px(id==Server||id==LinkChoice?560:id==GroupChoice?338:a->w),height,win,nullptr,instance,nullptr);
     if(!popup)return;
     drop=id;SetWindowSubclass(popup,listProc,1,DWORD_PTR(this));
     SendMessageW(popup,WM_SETFONT,WPARAM(small),0);
@@ -404,9 +480,13 @@ void App::menu(){
 void App::layout(){
     for(int i=Rate;i<=Log;i++){
         HWND h=field(i);
-        bool show=i==Log?tab==History:i==Url?tab==Custom:tab!=History;
+        bool show=tab!=History;
+        if(i==Log)show=tab==History;
+        if(i==Url)show=tab==Custom && editing==Import;
+        if(i==Seconds)show=tab==Custom && !editing && playlist().mode==Rotation::Timed;
+        if(i==GroupName)show=tab==Custom && (editing==RenameGroup || editing==NewGroup);
         ShowWindow(h,show?SW_SHOWNA:SW_HIDE);
-        if(i==Url)SendMessageW(h,EM_SETREADONLY,running(),0);
+        if(i==Url || i==Seconds)SendMessageW(h,EM_SETREADONLY,busy(),0);
     }
 }
 void App::resize(UINT dpi,RECT* suggested){
@@ -417,8 +497,8 @@ void App::resize(UINT dpi,RECT* suggested){
     auto work=mi.rcWork;int w=work.right-work.left,h=work.bottom-work.top;
     RECT r{};AdjustWindowRectExForDpi(&r,DWORD(GetWindowLongPtrW(win,GWL_STYLE)),FALSE,
                                      DWORD(GetWindowLongPtrW(win,GWL_EXSTYLE)),dpi);
-    scale=std::min({dpi/96.f,(w-r.right+r.left-8)/912.f,(h-r.bottom+r.top-8)/728.f});
-    int width=px(912)+r.right-r.left,height=px(728)+r.bottom-r.top;
+    scale=std::min({dpi/96.f,(w-r.right+r.left-8)/1040.f,(h-r.bottom+r.top-8)/756.f});
+    int width=px(1040)+r.right-r.left,height=px(756)+r.bottom-r.top;
     int x=testing?-10000:suggested?suggested->left:work.left+(w-width)/2;
     int y=suggested?suggested->top:work.top+(h-height)/2;
     SetWindowPos(win,nullptr,x,y,width,height,SWP_NOZORDER|SWP_NOACTIVATE);
@@ -430,8 +510,9 @@ void App::resize(UINT dpi,RECT* suggested){
         MoveWindow(child,px(a),px(b),px(width),px(height),TRUE);
         if(id!=Log)SendMessageW(child,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
     };
-    place(Rate,494,385,296,23);place(Minutes,494,516,113,23);place(Cap,691,516,117,23);
-    place(Url,63,386,355,79);place(Log,50,340,812,251);
+    place(Rate,702,312,217,22);place(Minutes,702,445,85,23);place(Cap,863,445,83,23);
+    place(Url,63,343,543,179);place(Seconds,317,593,55,22);
+    place(GroupName,63,391,543,26);place(Log,48,282,572,345);
     if(font)DeleteObject(font);
     if(small)DeleteObject(small);
     font=f;small=s;redraw();
@@ -442,7 +523,8 @@ static LRESULT CALLBACK urlProc(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
         HDC dc=m==WM_PAINT?GetDC(h):HDC(w);
         auto old=SelectObject(dc,HFONT(SendMessageW(h,WM_GETFONT,0,0)));
         auto color=SetTextColor(dc,RGB(125,147,177));
-        TextOutW(dc,1,0,L"输入或粘贴大文件下载地址",12);
+        const Str cue=L"每行一条 HTTP / HTTPS 文件直链";
+        TextOutW(dc,1,0,cue.c_str(),int(cue.size()));
         SetTextColor(dc,color);SelectObject(dc,old);
         if(m==WM_PAINT)ReleaseDC(h,dc);
     }
@@ -464,10 +546,10 @@ bool App::init(HINSTANCE inst,bool autoLoad,bool test){
     for(int i=Rate;i<=Log;i++){
         DWORD style=WS_CHILD|WS_TABSTOP;
         if(i==Log)style|=WS_VSCROLL|WS_HSCROLL|LBS_NOINTEGRALHEIGHT|LBS_NOSEL;
-        else style|=i==Url?ES_MULTILINE|ES_AUTOVSCROLL:ES_AUTOHSCROLL;
+        else style|=i==Url?ES_MULTILINE|ES_AUTOVSCROLL|WS_VSCROLL:ES_AUTOHSCROLL;
         inputs[i-Rate]=CreateWindowExW(0,i==Log?L"LISTBOX":L"EDIT",L"",style,0,0,1,1,win,HMENU(INT_PTR(i)),instance,nullptr);
         if(!field(i))return false;
-        if(i!=Log)SendMessageW(field(i),EM_SETLIMITTEXT,i==Url?8192:20,0);
+        if(i!=Log)SendMessageW(field(i),EM_SETLIMITTEXT,i==Url?int(maxLinks*8194):i==GroupName?32:20,0);
     }
     SetWindowSubclass(field(Url),urlProc,1,0);
     SendMessageW(field(Log),LB_SETHORIZONTALEXTENT,1600,0);
@@ -477,6 +559,17 @@ bool App::init(HINSTANCE inst,bool autoLoad,bool test){
         try {storePath=favoritesPath();lists[favoriteGroup].raw=loadFavorites(storePath);}
         catch(const Error& e){lists[favoriteGroup].error=e.text;record(e.text);}
     }
+    if(!testing){
+        try{
+            auto path=favoritesPath();
+            libraryPath=path.substr(0,path.find_last_of(L'\\')+1)+L"links.dat";
+            library=loadLibrary(libraryPath);
+        }catch(const Error&){
+            libraryError=L"无法读取本地直链列表，已保留原文件。可临时使用默认分组。";
+            record(libraryError);
+        }
+    }
+    put(Seconds,playlist().seconds);
     groupHint();
     resize(GetDpiForWindow(win));layout();
     icon.hWnd=win;icon.uID=2;icon.hIcon=cls.hIconSm;icon.uCallbackMessage=trayMsg;
@@ -502,7 +595,9 @@ void App::navigate(bool back){
     for(auto a:hits){
         if(a.id==Fast){ids.push_back(Rate);}
         if(a.id==Manual){ids.push_back(Minutes);ids.push_back(Cap);}
-        if(a.id==Paste&&!running())ids.push_back(Url);
+        if(a.id==Paste&&!busy())ids.push_back(Url);
+        if(a.id==PlayMode && !busy() && playlist().mode==Rotation::Timed)ids.push_back(Seconds);
+        if(a.id==CancelGroup && (editing==NewGroup || editing==RenameGroup))ids.push_back(GroupName);
         if(a.id==ResetLog)ids.push_back(Log);
         if(a.enabled)ids.push_back(a.id);
     }
@@ -510,10 +605,25 @@ void App::navigate(bool back){
     int current=GetFocus()==win?focus:GetDlgCtrlID(GetFocus());
     auto at=std::find(ids.begin(),ids.end(),current);
     int pos=at==ids.end()?(back?int(ids.size())-1:0):int((at-ids.begin()+ids.size()+(back?-1:1))%ids.size());
-    int id=ids[pos];focus=id>=Rate?0:id;SetFocus(focus?win:field(id));redraw();
+    const int id=ids[pos];
+    // Only the contiguous EDIT and LISTBOX IDs have HWNDs. Drawn rows use higher IDs.
+    if(id>=Rate && id<=Log){focus=0;SetFocus(field(id));}
+    else{focus=id;SetFocus(win);}
+    redraw();
 }
 bool App::pump(MSG& msg){
     if(msg.message==WM_KEYDOWN && !popup && (msg.hwnd==win || IsChild(win,msg.hwnd))){
+        if(tab==Custom && !editing && msg.hwnd==win && !busy()){
+            if(msg.wParam=='V' && GetKeyState(VK_CONTROL)<0){action(Import);action(Paste);return true;}
+            if(msg.wParam==VK_NEXT||msg.wParam==VK_PRIOR){action(msg.wParam==VK_NEXT?NextPage:PrevPage);return true;}
+        }
+        if(editing && msg.wParam==VK_ESCAPE){action(CancelGroup);return true;}
+        if(msg.wParam==VK_RETURN && msg.hwnd==field(GroupName)){action(AcceptGroup);return true;}
+        if(msg.wParam==VK_RETURN && msg.hwnd==field(Url)){
+            if(GetKeyState(VK_CONTROL)<0)action(AddLink);
+            else SendMessageW(field(Url),EM_REPLACESEL,TRUE,LPARAM(L"\r\n"));
+            return true;
+        }
         if(msg.wParam==VK_TAB){navigate(GetKeyState(VK_SHIFT)<0);return true;}
         if(msg.wParam=='A' && GetKeyState(VK_CONTROL)<0 && msg.hwnd!=win){
             SendMessageW(msg.hwnd,EM_SETSEL,0,-1);return true;
@@ -540,7 +650,7 @@ LRESULT App::message(UINT m,WPARAM w,LPARAM l){
     switch(m){
     case WM_PAINT:{
         PAINTSTRUCT ps;HDC dc=BeginPaint(win,&ps);
-        if(!hidden && field(Log))paint(dc,!dirty && ps.rcPaint.bottom<=px(246));
+        if(!hidden && field(Log))paint(dc,!dirty && ps.rcPaint.bottom<=px(188));
         EndPaint(win,&ps);return 0;
     }
     case WM_ERASEBKGND:return 1;
@@ -550,12 +660,26 @@ LRESULT App::message(UINT m,WPARAM w,LPARAM l){
     case WM_COMMAND:
         if(HIWORD(w)==EN_CHANGE || HIWORD(w)==EN_SETFOCUS || HIWORD(w)==EN_KILLFOCUS){
             if(HIWORD(w)==EN_SETFOCUS)focus=0;
-            if(LOWORD(w)==Url && HIWORD(w)==EN_CHANGE)InvalidateRect(field(Url),nullptr,TRUE);
+            if(LOWORD(w)==Url && HIWORD(w)==EN_CHANGE){
+                playlist().draft=get(Url);InvalidateRect(field(Url),nullptr,TRUE);
+            }
+            if(LOWORD(w)==Seconds && HIWORD(w)==EN_CHANGE)playlist().seconds=get(Seconds);
+            if(LOWORD(w)==Seconds && HIWORD(w)==EN_KILLFOCUS && playlist().remember && libraryError.empty()){
+                try{saveLibrary(libraryPath,library);}
+                catch(const Error&){say(L"无法保存轮换间隔，请检查本地目录权限。",true);}
+            }
             redraw();
         }
         return 0;
     case WM_CTLCOLOREDIT:case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:
         SetTextColor(HDC(w),RGB(21,46,80));SetBkColor(HDC(w),RGB(255,255,255));return LRESULT(GetStockObject(WHITE_BRUSH));
+    case WM_MOUSEWHEEL:
+        if(tab==Custom && !editing){
+            POINT p{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(win,&p);
+            if(p.x<px(644) && p.y>=px(310) && p.y<=px(564))
+                action(GET_WHEEL_DELTA_WPARAM(w)<0?NextPage:PrevPage);
+        }
+        return 0;
     case WM_MOUSEMOVE:{
         int id=hit(l);
         if(!tracking){TRACKMOUSEEVENT t{sizeof(t),TME_LEAVE,win,0};TrackMouseEvent(&t);tracking=true;}

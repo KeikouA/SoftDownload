@@ -76,7 +76,7 @@ inline Str parseSettings(Str r,Str d,Str g,Config& out) {
     if(gb!=0 && (gb<.000001 || gb>100000)) return L"流量上限填 0 或 0.000001 至 100000 GB。";
     out={rate,minutes*60,std::llround(gb*1e9)}; return {};
 }
-struct Error { Str text; bool transient=false; bool connectionFailure=false; };
+struct Error { Str text; bool transient=false; bool connectionFailure=false; bool invalidLink=false; };
 struct Stopped { Str reason; };
 struct Endpoint { Str host,path; INTERNET_PORT port; bool secure; };
 std::optional<Endpoint> parseUrl(const Str&);
@@ -123,6 +123,37 @@ void saveFavorites(const Str& path,const Nodes&);
 
 constexpr size_t maxMetadata=262144;
 Nodes parseCatalog(std::string bytes,const Group&);
+enum class Rotation { Fixed, Sequential, Random, Timed };
+struct Plan {
+    Rotation mode=Rotation::Fixed;
+    double seconds=60;
+};
+struct Rotate {};
+constexpr size_t maxLinks=128;
+struct LinkEntry {
+    Str url;
+    bool favorite=false;
+    int ms=0; // Negative means the last check or download failed.
+    Str label(size_t number,bool detail=false) const;
+};
+struct Playlist {
+    std::vector<LinkEntry> links;
+    bool remember=false;
+    bool onlyFavorites=false;
+    size_t selected=0;
+    Str name=L"默认分组";
+    Rotation mode=Rotation::Fixed;
+    Str seconds=L"60",draft; // Drafts are never persisted.
+    std::vector<size_t> visible() const;
+    void normalize();
+    size_t add(const Str& text);
+};
+constexpr size_t maxGroups=32;
+constexpr size_t maxTotalLinks=512;
+using Library=std::vector<Playlist>;
+bool validGroupName(const Str&);
+Library loadLibrary(const Str&);
+void saveLibrary(const Str&,const Library&);
 struct Job {
     mutable std::mutex guard;
     Config config;
@@ -130,6 +161,10 @@ struct Job {
     std::atomic<long long> bytes{0};
     std::atomic<int> retries{0}, switches{0};
     std::atomic<bool> done{false};
+    std::atomic<size_t> active{0};
+    std::array<std::atomic<bool>,maxLinks> invalid{};
+    double rotateAt=0; // Worker-owned deadline, independent of total duration.
+
     HANDLE cancel=CreateEventW(nullptr,TRUE,FALSE,nullptr);
     HANDLE changed=CreateEventW(nullptr,FALSE,FALSE,nullptr);
     Str result, retryText,adapter;
@@ -147,7 +182,7 @@ struct Job {
     void check() const;
     void waitUntil(double deadline,bool interruptible=false);
 };
-void transfer(Job&,const Nodes&,bool physical);
+void transfer(Job&,const Nodes&,bool physical,Plan plan={});
 void probeNode(Job&,Node&,bool physical,bool compatibility);
 Nodes fetchCatalog(Job&,const Group&);
 inline void orderByTime(Nodes& nodes) {
