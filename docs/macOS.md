@@ -1,6 +1,8 @@
-# SoftDownload for macOS · 本机测试
+# SoftDownload for macOS · 构建与自测
 
-这是 `develop_mac` 的原生开发版。目标为 macOS 13 及以上，按当前终端的架构编译，Apple Silicon 对应 arm64，Intel 对应 x86_64。Windows 正式版的 EXE 无法在这里使用。已在 Apple Silicon 上通过本地回归测试和主窗口启动检查。
+使用搭载 Apple Silicon 芯片且运行 macOS 13 或更高版本的 Mac，可以[直接下载 1.0.0 应用 ZIP](https://github.com/KeikouA/SoftDownload/releases/download/v1.0.0/SoftDownload-macOS-arm64-v1.0.0.zip)。解压后将 `SoftDownload.app` 拖入「应用程序」。此版本使用本机临时签名，未经 Apple 公证，系统可能阻止首次打开。
+
+源码构建按当前终端的架构编译，Apple Silicon 对应 arm64，Intel 对应 x86_64。已在 Apple Silicon 上通过本地回归测试和主窗口启动检查。Intel 构建未经验证。请使用[包含 Mac 客户端的源码](https://github.com/KeikouA/SoftDownload/tree/5d276888f523149cf3bfad942d3d777e3b498bb5)或当前主分支，原 `v1.0.0` 标签下的源码早于 Mac 版合并。
 
 ## 构建与启动
 
