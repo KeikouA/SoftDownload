@@ -1,6 +1,7 @@
 # 编译与发行目录 / Build and release output
 /[Bb]uild/
 /[Rr]elease/
+/scripts/package.ps1
 [Bb]in/
 [Oo]bj/
 TestResults/

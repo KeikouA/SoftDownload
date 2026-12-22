@@ -12,7 +12,9 @@
 
 ## 快速开始
 
-在 Windows 10 1703 或更高版本、Windows 11 的 x64 系统上解压，运行 **SoftDownload.exe**。按用途选择入口。
+轻流支持 Windows 10 1703 及以上版本和 Windows 11 的 x64 系统，依赖 Win32，无法在 macOS 上原生运行。
+
+从 [GitHub Releases](https://github.com/KeikouA/SoftDownload/releases/latest) 下载 **SoftDownload.exe** 即可运行。需要中文说明、截图和许可文件时，可下载 ZIP 便携包，解压后运行其中的 **SoftDownload.exe**。
 
 | 用途 | 操作 |
 | --- | --- |
@@ -85,20 +87,18 @@
 | `src/vendor/` | 第三方源码 picojson |
 | `docs/` | 界面截图和第三方许可声明 |
 | `tests/` | C++ 回归测试和 Python 本地回环服务 |
-| `scripts/` | 本地打包脚本 |
 
 程序入口是 `src/main.cpp`，构建入口是根目录的 `build.cmd`。`build/` 和 `release/` 仅供本地使用，不提交到 Git。
 
 ## 从源码构建
 
-使用 x64 UCRT 版 LLVM-MinGW。将 `LLVM_MINGW` 设为解压目录，或把工具链的 bin 目录加入 PATH。也可以将工具链按原目录名解压到 `build/toolchains/` 下，构建脚本会自动识别。在仓库根目录打开 PowerShell。
+在 Windows 上使用 x64 UCRT 版 LLVM-MinGW。将 `LLVM_MINGW` 设为解压目录，或把工具链的 bin 目录加入 PATH。也可以将工具链按原目录名解压到 `build/toolchains/` 下，构建脚本会自动识别。在仓库根目录打开 PowerShell。
 
     .\build.cmd
     .\build.cmd test
     python.exe -B tests\run.py
-    .\scripts\package.ps1
 
-第一条生成 `release\SoftDownload.exe`。第二条编译测试程序，第三条使用 Python 3 运行离屏窗口和本地回环测试。中间文件位于 `build/obj/`，测试程序和截图位于 `build/tests/`。最后一条在本地重新构建并打包。`release` 只存放 EXE 和便携 ZIP，校验值保存在 `build\SHA256SUMS.txt`。ZIP 内含中文说明、截图、项目许可证和第三方许可声明。
+第一条生成 `release\SoftDownload.exe`。第二条编译测试程序，第三条使用 Python 3 运行离屏窗口和本地回环测试。中间文件位于 `build/obj/`，测试程序和截图位于 `build/tests/`。
 
 ## 开源许可
 
