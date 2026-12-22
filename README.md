@@ -1,12 +1,14 @@
 # 轻流 · SoftDownload 1.0.0
 
+[![开源许可 MIT](https://img.shields.io/badge/License-MIT-007e70.svg)](LICENSE)
+
 轻流是一款原生 Windows x64 下载测速工具。按设定速率接收 HTTP 或 HTTPS 数据，在内存中统计后丢弃。界面采用 C++20、Win32 和 Direct2D，网络层使用 WinHTTP。
 
 > **「测速节点」仅用于短时网络测速。** 请勿使用经典节点、在线节点或收藏的测速节点持续下载。
 >
 > **需要持续下载、循环下载或在后台跑下载流量时，请使用「自定义直链」。** 请添加自有或已获准重复下载的文件地址。轻流只统计接收流量，不保存下载文件。
 
-![下载控制台与经典节点](docs/console.png)
+![下载控制台与经典节点](docs/screenshots/console.png)
 
 ## 快速开始
 
@@ -37,9 +39,9 @@
 
 ## 自定义直链与分组
 
-![自定义直链分组界面，使用示例地址](docs/groups.png)
+![自定义直链页中的 example 分组，文件名和域名均为示例](docs/screenshots/groups.png)
 
-1. 在「自定义直链」页点击「新建分组」。例如，将游戏分包和电影分别放进「原神」与「电影」。点击当前组名切换分组，菜单底部可以改名或删除当前组。删除前会要求确认。
+1. 在「自定义直链」页点击「新建分组」，输入分组名称，例如 `example`。点击当前组名可切换分组，菜单底部可以改名或删除当前组。删除前会要求确认。
 2. 点击「添加直链」，每行粘贴一个 HTTP 或 HTTPS 文件地址，按 Ctrl + Enter 或点击「添加到分组」。同一组内重复的地址会跳过。遇到无效地址时会指出行号，本次导入整体保留在编辑区。每组最多 128 条，最多 32 组，总计最多 512 条。
 3. 单击文件行选择起始项。星标用于收藏，行尾的 × 用于移除。鼠标滚轮或翻页链接可查看其他页。「只看收藏」同时限定本组检测和下载的范围。
 4. 点击「检测直链」检查当前列表。检查保留导入顺序，会标出失效项。重新检测可恢复可用状态。一次最多并发检测 6 条，每条最多读取 8 KiB。
@@ -73,13 +75,33 @@
 
 物理网卡模式会在建立连接前检查路由，收到响应头后核验本地地址和物理网卡，并在读取时复查路由。它不会强制绑定套接字。自定义回环地址可用于本机测试。需要加密时请使用可信的 HTTPS 地址。
 
+## 仓库结构
+
+| 目录 | 内容 |
+| --- | --- |
+| `src/core/` | 下载、限速、节点解析和本地存储 |
+| `src/ui/` | Win32 窗口、界面绘制和直链分组管理 |
+| `src/resources/` | 应用图标、清单和版本资源 |
+| `src/vendor/` | 第三方源码 picojson |
+| `docs/` | 界面截图和第三方许可声明 |
+| `tests/` | C++ 回归测试和 Python 本地回环服务 |
+| `scripts/` | 本地打包脚本 |
+
+程序入口是 `src/main.cpp`，构建入口是根目录的 `build.cmd`。`build/` 和 `release/` 仅供本地使用，不提交到 Git。
+
 ## 从源码构建
 
-使用 x64 UCRT 版 LLVM-MinGW。将 `LLVM_MINGW` 设为解压目录，或把工具链的 bin 目录加入 PATH。项目也会识别 build 目录下符合命名规则的便携工具链。在仓库根目录打开 PowerShell。
+使用 x64 UCRT 版 LLVM-MinGW。将 `LLVM_MINGW` 设为解压目录，或把工具链的 bin 目录加入 PATH。也可以将工具链按原目录名解压到 `build/toolchains/` 下，构建脚本会自动识别。在仓库根目录打开 PowerShell。
 
     .\build.cmd
     .\build.cmd test
     python.exe -B tests\run.py
     .\scripts\package.ps1
 
-第一条生成 `release\DownloadOnly.exe`。第二条编译测试程序，第三条使用 Python 3 运行离屏窗口和本地回环测试。最后一条在本地重新构建并打包。`release` 只存放 EXE 和便携 ZIP，校验值保存在 `build\SHA256SUMS.txt`。ZIP 内含中文说明、截图和[第三方许可](third-party.txt)。
+第一条生成 `release\DownloadOnly.exe`。第二条编译测试程序，第三条使用 Python 3 运行离屏窗口和本地回环测试。中间文件位于 `build/obj/`，测试程序和截图位于 `build/tests/`。最后一条在本地重新构建并打包。`release` 只存放 EXE 和便携 ZIP，校验值保存在 `build\SHA256SUMS.txt`。ZIP 内含中文说明、截图、项目许可证和第三方许可声明。
+
+## 开源许可
+
+轻流的原创代码采用 [MIT 许可证](LICENSE)，版权所有 © 2026 KeikouA。你可以使用、修改、分发和商用。复制或分发本软件或其实质性部分时，请保留版权声明和许可声明。
+
+随项目提供的 picojson 使用 BSD 2-Clause 许可证，详见[第三方许可声明](docs/third-party.txt)。分发便携包时请保留 `LICENSE` 和 `docs/third-party.txt`。

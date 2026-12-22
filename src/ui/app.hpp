@@ -1,5 +1,5 @@
 #pragma once
-#include "core.hpp"
+#include "core/core.hpp"
 #include <commctrl.h>
 #include <shellapi.h>
 #include <d2d1.h>

@@ -1,4 +1,4 @@
-#include "app.hpp"
+#include "ui/app.hpp"
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
@@ -33,12 +33,12 @@ void shot(App& a,const char* name){
     GdiFlush();
     DWORD size=r.right*r.bottom*4;
     BITMAPFILEHEADER header{0x4d42,54+size,0,0,54};
-    std::ofstream out(std::string("build/native/")+name+".bmp",std::ios::binary);
+    std::ofstream out(std::string("build/tests/screenshots/")+name+".bmp",std::ios::binary);
     out.write((char*)&header,sizeof(header));out.write((char*)&h,sizeof(h));out.write((char*)bits,size);
     SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);ReleaseDC(a.win,win);
 }
 static void verifyLinks(App& a,const Str& base){
-    a.libraryPath=L"build\\native\\links-"+to_wstring(GetCurrentProcessId())+L".dat";
+    a.libraryPath=L"build\\tests\\links-"+to_wstring(GetCurrentProcessId())+L".dat";
     expect(GetFileAttributesW(a.libraryPath.c_str())==INVALID_FILE_ATTRIBUTES,"unique test file");
     auto create=[&](Str name){
         a.action(NewGroup);a.put(GroupName,name);a.action(AcceptGroup);
@@ -52,7 +52,7 @@ static void verifyLinks(App& a,const Str& base){
     a.action(History);a.action(Custom);
     Nodes pending;Plan p;expect(a.prepareLinks(pending,p) && pending.size()==1 &&
         pending.front().url==base+L"data?temporary=1","draft not downloaded");
-    create(L"原神");
+    create(L"example");
     a.action(Import);a.put(Url,base+L"repeat\r\n"+base+L"repeat2\r\n"+base+L"repeat3\r\n"+base+L"repeat\r\n");
     shot(a,"import");a.action(AddLink);
     expect(a.playlist().links.size()==3 && a.get(Url).empty(),"batch and deduplicate");
@@ -62,7 +62,7 @@ static void verifyLinks(App& a,const Str& base){
     a.navigate(false);expect(a.focus==Star && GetFocus()==a.win,"keyboard reaches favorite star");
     a.navigate(false);expect(a.focus==Remove && GetFocus()==a.win,"keyboard reaches remove action");
     a.focus=0;
-    create(L"电影");
+    create(L"示例分组");
     a.put(Url,base+L"data?token=SECRET\r\n"+base+L"missing");a.action(AddLink);
     a.action(CheckLinks);waitIdle(a,4);
     expect(a.playlist().links[0].ms>0 && a.playlist().links[1].ms<0,"check and mark");
@@ -72,13 +72,13 @@ static void verifyLinks(App& a,const Str& base){
     a.action(Remember);
     auto saved=loadLibrary(a.libraryPath);
     expect(saved.size()==3 && saved[0].links.empty() && saved[1].links.size()==3 &&
-        saved[1].mode==Rotation::Sequential && saved[1].name==L"原神" && saved[2].links[0].favorite &&
+        saved[1].mode==Rotation::Sequential && saved[1].name==L"example" && saved[2].links[0].favorite &&
         !saved[2].remember && saved[2].links[0].url==base+L"data?token=SECRET","group reload and favorites only");
     expect(saved[2].links[0].label(0,true).find(L"SECRET")==Str::npos,"query masked");
-    a.action(RenameGroup);a.put(GroupName,L"原神");a.action(AcceptGroup);
+    a.action(RenameGroup);a.put(GroupName,L"example");a.action(AcceptGroup);
     expect(a.editing && a.bad,"duplicate group name");
-    a.put(GroupName,L"电影收藏");a.action(AcceptGroup);
-    expect(a.playlist().name==L"电影收藏" && a.playlist().links.size()==1,"rename retains entries");
+    a.put(GroupName,L"示例收藏");a.action(AcceptGroup);
+    expect(a.playlist().name==L"示例收藏" && a.playlist().links.size()==1,"rename retains entries");
     a.action(DeleteGroup);a.action(CancelGroup);expect(a.library.size()==3,"cancel delete");
     a.action(DeleteGroup);a.action(AcceptGroup);expect(loadLibrary(a.libraryPath).size()==2,"delete saved group");
     a.select(GroupChoice,0);expect(a.get(Url)==base+L"draft","draft isolation");
@@ -147,7 +147,7 @@ void run(Str port,Str mode){
     App a;expect(a.init(GetModuleHandleW(nullptr),false,true),"create window");
     expect(a.group==classicGroup && a.list().raw.size()==3,"offline classic defaults");
     shot(a,"classic");
-    a.storePath=L"build\\native\\test-favorites-"+to_wstring(GetCurrentProcessId())+L".tsv";
+    a.storePath=L"build\\tests\\test-favorites-"+to_wstring(GetCurrentProcessId())+L".tsv";
     expect(GetFileAttributesW(a.storePath.c_str())==INVALID_FILE_ATTRIBUTES,"clean test path");
     expect(loadFavorites(a.storePath).empty(),"no writes on startup");
     for(auto& item:a.list().raw)expect(validFavorite(item),"classic valid");
@@ -171,8 +171,8 @@ void run(Str port,Str mode){
     expect(a.hit(MAKELPARAM(a.px(930),a.px(710)))==Go,"start button position");
     a.action(Custom);pump(a,100);shot(a,"custom");
     if(mode==L"capture"){
-        auto& g=a.playlist();g.name=L"原神";g.mode=Rotation::Sequential;g.remember=true;
-        for(int i=1;i<=7;i++)g.links.push_back({L"https://files.example.org/game-client.part0"+to_wstring(i)+L".zip",i==1||i==4});
+        auto& g=a.playlist();g.name=L"example";g.mode=Rotation::Sequential;g.remember=true;
+        for(int i=1;i<=7;i++)g.links.push_back({L"https://files.example.org/sample-0"+to_wstring(i)+L".bin",i==1||i==4});
         a.customHint();shot(a,"groups");
         a.action(NextPage);a.action(Row+1);expect(g.selected==5,"second page selects correct row");
         a.action(PrevPage);a.action(Row);g.mode=Rotation::Timed;a.put(Seconds,L"120");a.layout();shot(a,"timed");

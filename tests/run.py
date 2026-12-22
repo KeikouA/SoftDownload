@@ -47,7 +47,7 @@ if __name__ == "__main__":
     with http.server.ThreadingHTTPServer(("127.0.0.1",0),Source) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
         port=str(server.server_port)
-        binary=r"build\native\VerifyNative.exe"
+        binary=r"build\tests\VerifyNative.exe"
         try:
             subprocess.run([binary,port,*sys.argv[1:]],check=True,timeout=100)
         finally:
