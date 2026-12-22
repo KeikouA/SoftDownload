@@ -1,24 +1,23 @@
 # SoftDownload for macOS · 构建与自测
 
-使用搭载 Apple Silicon 芯片且运行 macOS 13 或更高版本的 Mac，可以[直接下载 1.0.0 应用 ZIP](https://github.com/KeikouA/SoftDownload/releases/download/v1.0.0/SoftDownload-macOS-arm64-v1.0.0.zip)。解压后将 `SoftDownload.app` 拖入「应用程序」。此版本使用本机临时签名，未经 Apple 公证，系统可能阻止首次打开。
-
-源码构建按当前终端的架构编译，Apple Silicon 对应 arm64，Intel 对应 x86_64。已在 Apple Silicon 上通过本地回归测试和主窗口启动检查。Intel 构建未经验证。请使用[包含 Mac 客户端的源码](https://github.com/KeikouA/SoftDownload/tree/5d276888f523149cf3bfad942d3d777e3b498bb5)或当前主分支，原 `v1.0.0` 标签下的源码早于 Mac 版合并。
+需要 macOS 13 或更高版本。程序按当前终端的架构编译。Apple Silicon（arm64）已通过回环测试和主窗口启动检查，Intel（x86_64）尚未验证。
 
 ## 构建与启动
 
-使用独立 Command Line Tools 且默认 SDK 为 27.0 时，若已安装 macOS 26.5 SDK，构建会自动选用它，以避开 SwiftUIMacros 插件缺失问题。其他环境默认使用系统 SDK。可用 `make -B MACOS_SDK=macosx26.5 macos` 手动指定。
+1. [下载源码 ZIP](https://github.com/KeikouA/SoftDownload/archive/refs/heads/main.zip) 并解压。请使用这个链接，`v1.0.0` 发布页自动生成的源码包不含 Mac 客户端。
+2. 如果尚未安装 Xcode 命令行工具，在终端运行 `xcode-select --install`，等待安装完成。
+3. 在终端输入 `cd `（末尾留一个空格），把包含 `Makefile` 的解压目录拖入终端，按回车。
+4. 运行 `make run` 编译并启动。若只需编译，可运行 `make macos`。
 
-建议使用 Xcode 15 或更新版本的命令行工具，并安装 Python 3 以运行回环测试。在终端里输入 `cd `，把解压后含有 `Makefile` 的文件夹拖到终端，回车，然后执行
+生成的应用位于 `build/macos/SoftDownload.app`。将它拖入「应用程序」后，以后双击即可启动。
 
-```sh
-make test-macos && make run
-```
+## 可选测试
 
-- `make test-macos` 构建应用和测试程序，临时启动仅监听 127.0.0.1 的 HTTP 服务。它检查批量导入、隐私过滤、并发检测、HTTP 拒绝、失败切换、定时轮换、限速、流量上限、调速和手动停止。测试不会写入真实分组或钥匙串。
-- `make run` 构建并启动应用。只想先看界面时可以单独运行这一条，无需 Python。
-- `make macos` 只构建应用，输出为 `build/macos/SoftDownload.app`。采用本机临时签名，没有做公开分发签名或公证。构建不下载第三方依赖。
+安装 Python 3 后运行 `make test-macos`。测试仅使用本机回环服务，覆盖导入、检测、故障切换、轮换、限速和停止，不会写入真实分组或钥匙串。
 
-若系统提示找不到开发工具，可先执行 `xcode-select --install`。如遇编译错误，请保留第一条 `error:` 及其前后几行，并记录 `sw_vers -productVersion`、`uname -m`、`xcrun swiftc --version` 的输出。分享日志前请移除个人路径和直链参数。
+## 编译问题
+
+使用独立命令行工具且默认 SDK 为 27.0 时，构建会优先选用已安装的 macOS 26.5 SDK，以避开 SwiftUIMacros 插件缺失问题。也可运行 `make -B MACOS_SDK=macosx26.5 macos` 手动指定。
 
 ## 界面验收
 
