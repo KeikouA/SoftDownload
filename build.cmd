@@ -24,11 +24,11 @@ if not exist "%obj%" mkdir "%obj%" || goto fail
 
 windres.exe -I src\resources -i src\resources\resource.rc -o "%obj%\resource.o" -O coff || goto fail
 set "flags=%define% -std=c++20 -O2 -DNDEBUG -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -Wall -Wextra -Wno-missing-field-initializers -Isrc -finput-charset=UTF-8"
-for %%f in (src\core\catalog.cpp src\core\network.cpp src\core\favorites.cpp src\ui\app.cpp src\ui\render.cpp src\ui\playlist.cpp) do (
+for %%f in (src\core\transfer.cpp src\core\links.cpp src\core\catalog.cpp src\core\network.cpp src\core\favorites.cpp src\ui\app.cpp src\ui\render.cpp src\ui\playlist.cpp) do (
     clang++.exe %flags% -c "%%f" -o "%obj%\%%~nf.o" || goto fail
 )
 clang++.exe %flags% -static -municode %mode% -s "%entry%" ^
-    "%obj%\catalog.o" "%obj%\network.o" "%obj%\favorites.o" ^
+    "%obj%\transfer.o" "%obj%\links.o" "%obj%\catalog.o" "%obj%\network.o" "%obj%\favorites.o" ^
     "%obj%\app.o" "%obj%\render.o" "%obj%\playlist.o" "%obj%\resource.o" ^
     -o "%target%" -ld2d1 -ldwrite -lwinhttp -lws2_32 -liphlpapi -lshlwapi -lcomctl32 -lshell32 -luser32 -lgdi32 -lole32 -luuid -lcrypt32 || goto fail
 echo Built %target%

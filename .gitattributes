@@ -10,6 +10,10 @@
 *.md text eol=lf
 *.yml text eol=lf
 *.cmd text eol=crlf
+Makefile text eol=lf
+*.swift text eol=lf
+*.mm text eol=lf
+*.plist text eol=lf
 *.ps1 text eol=crlf
 *.ico binary
 *.png binary

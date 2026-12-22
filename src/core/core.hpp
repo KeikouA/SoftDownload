@@ -1,10 +1,17 @@
 #pragma once
+#ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include <condition_variable>
+#include <sys/socket.h>
+#endif
+#include <cstdint>
+#include <cwchar>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -50,10 +57,12 @@ inline Str timeText(double seconds) {
     int t=int(std::ceil(std::max(0.,seconds)));
     wchar_t b[48]; swprintf(b,48,L"%02d:%02d:%02d",t/3600,t/60%60,t%60); return b;
 }
+#ifdef _WIN32
 inline Str localTime(bool seconds=true) {
     SYSTEMTIME t; GetLocalTime(&t);
     wchar_t b[24]; swprintf(b,24,seconds?L"%02d:%02d:%02d":L"%02d:%02d",t.wHour,t.wMinute,t.wSecond); return b;
 }
+#endif
 struct Config {
     double mbps=5, seconds=1800;
     long long cap=1000000000;
@@ -78,9 +87,9 @@ inline Str parseSettings(Str r,Str d,Str g,Config& out) {
 }
 struct Error { Str text; bool transient=false; bool connectionFailure=false; bool invalidLink=false; };
 struct Stopped { Str reason; };
-struct Endpoint { Str host,path; INTERNET_PORT port; bool secure; };
+struct Endpoint { Str host,path; uint16_t port; bool secure; };
 std::optional<Endpoint> parseUrl(const Str&);
-bool privateIp(const SOCKADDR* ip);
+bool privateIp(const struct sockaddr* ip);
 enum class Kind { Speed, Cdn, Custom, Catalog };
 struct Node {
     Str key,label,url;
@@ -165,17 +174,34 @@ struct Job {
     std::array<std::atomic<bool>,maxLinks> invalid{};
     double rotateAt=0; // Worker-owned deadline, independent of total duration.
 
+#ifdef _WIN32
     HANDLE cancel=CreateEventW(nullptr,TRUE,FALSE,nullptr);
     HANDLE changed=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+#else
+    std::condition_variable wake;
+    std::atomic<bool> cancelled{false};
+    bool changed=false;
+#endif
     Str result, retryText,adapter;
     std::deque<Str> log;
     bool failed=false;
     double elapsed=0;
     int sampleMs=0;
     explicit Job(Config c={}):config(c){}
+    Job(const Job&)=delete;
+#ifdef _WIN32
     ~Job(){ CloseHandle(cancel); CloseHandle(changed); }
     void stop(){SetEvent(cancel);}
     void update(Config c) { std::lock_guard lk(guard); config=c; SetEvent(changed); }
+    bool stopped() const {return WaitForSingleObject(cancel,0)==WAIT_OBJECT_0;}
+#else
+    void stop(){cancelled=true;wake.notify_all();}
+    bool stopped() const {return cancelled.load();}
+    void update(Config c){
+        {std::lock_guard lk(guard);config=c;changed=true;}
+        wake.notify_all();
+    }
+#endif
     Config settings() const { std::lock_guard lk(guard); return config; }
     void record(Str s){ std::lock_guard lk(guard); if(log.size()>=80)log.pop_front(); log.push_back(std::move(s)); }
     void retry(Str s){std::lock_guard lk(guard);retryText=std::move(s);}

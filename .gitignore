@@ -28,6 +28,8 @@ __pycache__/
 *.swp
 .env
 .env.*
+.DS_Store
+xcuserdata/
 *.pfx
 *.snk
 *.key

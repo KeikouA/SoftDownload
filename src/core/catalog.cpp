@@ -2,6 +2,9 @@
 #include "vendor/picojson.h"
 #include <map>
 #include <set>
+#ifndef _WIN32
+#include <arpa/inet.h>
+#endif
 
 namespace flow {
 Str Group::repo() const {
@@ -9,6 +12,7 @@ Str Group::repo() const {
 }
 Str Group::url() const {return L"https://raw.githubusercontent.com/"+repo()+L"/main/"+file;}
 
+#ifdef _WIN32
 static Str utf8(const std::string& input) {
     if(input.empty())return {};
     int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,input.data(),int(input.size()),nullptr,0);
@@ -17,6 +21,9 @@ static Str utf8(const std::string& input) {
     MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,input.data(),int(input.size()),s.data(),n);
     return s;
 }
+#else
+Str utf8(const std::string& input);
+#endif
 static bool validLabel(const Str& s) {
     return !s.empty() && s.size()<=128 && std::none_of(s.begin(),s.end(),[](wchar_t c){
         return c<32 || (c>=0x7f && c<0xa0) || (c>=0x200B && c<=0x200F) ||
@@ -34,9 +41,14 @@ static std::optional<Endpoint> endpoint(const Str& raw,const Group& group) {
     } else if(e->path!=L"/download" || !(normal||e->port==8080||e->port==8088||e->port==51090))return {};
     auto& h=e->host;
     if(h.size()>253 || h.find(L'.')==Str::npos || h.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789-.")!=Str::npos)return {};
-    SOCKADDR_IN addr{}; addr.sin_family=AF_INET;
+    sockaddr_in addr{}; addr.sin_family=AF_INET;
+#ifdef _WIN32
     if(InetPtonW(AF_INET,h.c_str(),&addr.sin_addr)==1) {
-        if(privateIp(reinterpret_cast<SOCKADDR*>(&addr))) return {};
+#else
+    std::string ascii(h.begin(),h.end()); // Host characters were checked above.
+    if(inet_pton(AF_INET,ascii.c_str(),&addr.sin_addr)==1) {
+#endif
+        if(privateIp(reinterpret_cast<sockaddr*>(&addr))) return {};
     } else {
         auto suffix=h.substr(h.rfind(L'.')+1);
         if(suffix.size()<2 || suffix.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz")!=Str::npos)return {};
@@ -119,7 +131,7 @@ Nodes parseCatalog(std::string data,const Group& g) {
             if(cells.size()!=header.size())continue;
             auto get=[&](const wchar_t* key)->const Str&{return cells[indices.at(key)];};
             auto id=get(L"id"),url=get(L"downloadurl");
-            auto positive=[](const Str& s){ return s.size()<=10 && s.find_first_not_of(L"0123456789")==Str::npos && _wtoi64(s.c_str())>0; };
+            auto positive=[](const Str& s){ return s.size()<=10 && s.find_first_not_of(L"0123456789")==Str::npos && s.find_first_not_of(L"0")!=Str::npos; };
             if(get(L"country_code")!=g.code || !positive(id) || !positive(get(L"active")))continue;
             auto ep=endpoint(url,g);
             if(!ep || seen.contains(url) || keys.contains(id))continue;

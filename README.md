@@ -2,7 +2,9 @@
 
 [![开源许可 MIT](https://img.shields.io/badge/License-MIT-007e70.svg)](LICENSE)
 
-轻流是一款原生 Windows x64 下载测速工具。按设定速率接收 HTTP 或 HTTPS 数据，在内存中统计后丢弃。界面采用 C++20、Win32 和 Direct2D，网络层使用 WinHTTP。
+轻流按设定速率接收 HTTP 或 HTTPS 数据，在内存中统计后丢弃。Windows 正式版使用 Win32、Direct2D 和 WinHTTP。本分支增加了正在开发的 macOS 原生客户端，使用 SwiftUI、AppKit 和 URLSession。两端共用 C++20 的节点解析、分组导入、参数校验、重试和轮换逻辑。
+
+**macOS 开发版**　请先看 [Mac 构建与自测指南](docs/macOS.md)。以下截图、托盘操作、网络选项和存储路径以 Windows 正式版为准。
 
 > **「测速节点」仅用于短时网络测速。** 请勿使用经典节点、在线节点或收藏的测速节点持续下载。
 >
@@ -12,7 +14,7 @@
 
 ## 快速开始
 
-轻流支持 Windows 10 1703 及以上版本和 Windows 11 的 x64 系统，依赖 Win32，无法在 macOS 上原生运行。
+Windows 正式版支持 Windows 10 1703 及以上版本和 Windows 11 的 x64 系统。macOS 开发版目标为 macOS 13 及以上版本，目前需从本分支源码构建。
 
 从 [GitHub Releases](https://github.com/KeikouA/SoftDownload/releases/latest) 下载 **SoftDownload.exe** 即可运行。需要中文说明、截图和许可文件时，可下载 ZIP 便携包，解压后运行其中的 **SoftDownload.exe**。
 
@@ -82,15 +84,22 @@
 | 目录 | 内容 |
 | --- | --- |
 | `src/core/` | 下载、限速、节点解析和本地存储 |
+| `src/macos/` | SwiftUI 窗口与菜单栏、URLSession 网络层、加密存储和 Objective-C++ 接口 |
 | `src/ui/` | Win32 窗口、界面绘制和直链分组管理 |
 | `src/resources/` | 应用图标、清单和版本资源 |
 | `src/vendor/` | 第三方源码 picojson |
 | `docs/` | 界面截图和第三方许可声明 |
 | `tests/` | C++ 回归测试和 Python 本地回环服务 |
 
-程序入口是 `src/main.cpp`，构建入口是根目录的 `build.cmd`。`build/` 和 `release/` 仅供本地使用，不提交到 Git。
+Windows 入口是 `src/main.cpp` 和 `build.cmd`。macOS 入口是 `src/macos/SoftDownload.swift` 和 `Makefile`。`build/` 和 `release/` 仅供本地使用，不提交到 Git。
 
 ## 从源码构建
+
+### macOS 开发版
+
+在安装了 Xcode 命令行工具和 Python 3 的 Mac 上，在仓库根目录运行 `make test-macos && make run`。详情见 [Mac 构建与自测指南](docs/macOS.md)。
+
+### Windows
 
 在 Windows 上使用 x64 UCRT 版 LLVM-MinGW。将 `LLVM_MINGW` 设为解压目录，或把工具链的 bin 目录加入 PATH。也可以将工具链按原目录名解压到 `build/toolchains/` 下，构建脚本会自动识别。在仓库根目录打开 PowerShell。
 
